@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vineet Maliakal</title>
+<meta name="description" content="Vineet Maliakal runs AMOS Aerospace, which designs, builds and sources hardware for founders and companies in drones, aerospace and space.">
+<style>
+body{margin:0;background:#fff;color:#111;font:13px/1.75 Verdana,Geneva,Tahoma,sans-serif}
+#page{max-width:520px;margin:48px auto;padding:0 16px}
+h1{font-size:17px;margin:0;letter-spacing:.02em}
+hr{border:0;border-top:5px solid #ff91a4;margin:10px 0 18px}
+p{margin:0 0 16px}
+a{color:#c2314c}
+a:visited{color:#8f2238}
+a:hover{background:#ff91a4;color:#111;text-decoration:none}
+img{border:1px solid #111}
+figure{margin:0}
+figcaption,.cap{font-size:11px;color:#666;line-height:1.5;margin-top:4px}
+a.zoom{display:block;line-height:0;cursor:zoom-in}
+a.shot{display:block;line-height:0}
+a.zoom:hover,a.tw:hover,a.shot:hover{background:none}
+.photo{margin:0 0 16px}
+.photo img{display:block;width:100%;height:auto}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 20px}
+.grid img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover}
+.two{grid-template-columns:repeat(2,1fr)}
+.two img{aspect-ratio:16/9}
+.pics{display:flex;gap:8px;align-items:flex-end;margin:0 0 20px}
+.pics img{display:block;height:150px;width:auto}
+.tw{display:block;max-width:440px;margin:0 0 12px;line-height:0}
+.tw img{width:100%;height:auto;border:1px solid #cfd9de;border-radius:12px}
+.flags{white-space:nowrap}
+dialog{border:1px solid #111;padding:0;background:#fff;max-width:94vw;max-height:94vh}
+dialog::backdrop{background:rgba(255,145,164,.88)}
+dialog img{display:block;max-width:94vw;max-height:84vh;width:auto;height:auto;border:0}
+dialog form{margin:0;padding:3px 8px;font-size:11px;text-align:right}
+dialog button{font:inherit;background:none;border:0;padding:0;color:#c2314c;text-decoration:underline;cursor:pointer}
+@media(max-width:560px){body{font-size:15px}#page{margin:24px auto}.pics img{height:96px}.flags{white-space:normal}}
+
+/* the one thing from 2026: the pointer is a drone */
+#drone,#dot,#trail{display:none;position:fixed;left:0;top:0;pointer-events:none}
+html.drone-on,html.drone-on *{cursor:none!important}
+html.drone-on #drone,html.drone-on #dot,html.drone-on #trail{display:block}
+#trail{width:100vw;height:100vh;z-index:2147483645}
+#drone{width:40px;height:40px;opacity:0;transition:opacity .2s;z-index:2147483646;will-change:transform}
+#dot{width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#ff91a4;box-shadow:0 0 0 1.5px #111;opacity:0;z-index:2147483647;transition:width .15s,height .15s,margin .15s,background .15s,opacity .2s}
+html.lock #dot{width:22px;height:22px;margin:-11px 0 0 -11px;background:rgba(255,145,164,.3)}
+.blade{transform-box:fill-box;transform-origin:center;animation:spin .12s linear infinite}
+html.lock .blade{animation-duration:.06s}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ping{position:fixed;width:10px;height:10px;margin:-5px 0 0 -5px;border:2px solid #ff91a4;border-radius:50%;pointer-events:none;z-index:2147483647;animation:ping .5s ease-out forwards}
+@keyframes ping{to{transform:scale(5);opacity:0}}
+</style>
+</head>
+<body>
+<div id="page">
+
+<h1>Vineet Maliakal</h1>
+<hr>
+
+<p>I run <a href="https://amosaerospace.com">AMOS Aerospace</a>. We design, build and source hardware for founders and companies in drones, aerospace and space.</p>
+
+<div class="photo">
+<img src="img/garage-board.jpg" width="520" height="390" alt="The AMOS tin shed in the early days: a workbench, shelves of parts, and the company's board on the wall">
+<p class="cap">The early days of AMOS.</p>
+</div>
+
+<p>
+In under 365 days, we went from $6,000 to $1.5 million in revenue.<br>
+We delivered 1,500 drones on a single order, in 43 days.<br>
+At Coldplay's Ahmedabad shows, we built and flew the filming drones.
+</p>
+<div class="grid">
+<figure><a class="zoom" href="img/amos-production.jpg"><img src="img/amos-production.jpg" width="1200" height="640" alt="Rows of stacked AMOS drone airframes on a factory floor"></a><figcaption>production</figcaption></figure>
+<figure><a class="zoom" href="img/coldplay-ahmedabad.jpg"><img src="img/coldplay-ahmedabad.jpg" width="824" height="460" alt="Our drone's view over the crowd and stage at Coldplay's Ahmedabad show"></a><figcaption>Coldplay, Ahmedabad</figcaption></figure>
+<figure><a class="zoom" href="img/airframe.jpg"><img src="img/airframe.jpg" width="1004" height="552" alt="A dark flying-wing airframe on a stand in our workshop"></a><figcaption>in the workshop</figcaption></figure>
+</div>
+
+<p>I turned our drones into products, and made both our websites:</p>
+<div class="grid two">
+<figure><a class="shot" href="https://amosaerospace.com/old" target="_blank" rel="noopener"><img src="img/site-old.jpg" width="1280" height="720" alt="The AMOS website I made in 2025: dark, with drones flying over a pink grid"></a><figcaption><a href="https://amosaerospace.com/old" target="_blank" rel="noopener">2025</a></figcaption></figure>
+<figure><a class="shot" href="https://amosaerospace.com" target="_blank" rel="noopener"><img src="img/site-new.jpg" width="1280" height="720" alt="The AMOS website I made in 2026"></a><figcaption><a href="https://amosaerospace.com" target="_blank" rel="noopener">2026</a></figcaption></figure>
+</div>
+
+<p>
+I'm a military kid: 36 houses, 14 schools.<br>
+Delhi is home, Bengaluru is agency, and I'm stuck right in between, in Hyderabad.<br>
+I've been flying since I was seven. Now I take about a hundred flights a year.<br>
+I've been to every state in India 🇮🇳 and to <span class="flags" role="img" aria-label="Türkiye, Greece, Belgium, the Netherlands, France, Monaco, Italy, Switzerland, Nepal, Thailand, China, Hong Kong and England">🇹🇷🇬🇷🇧🇪🇳🇱🇫🇷🇲🇨🇮🇹🇨🇭🇳🇵🇹🇭🇨🇳🇭🇰🏴󠁧󠁢󠁥󠁮󠁧󠁿</span>.<br>
+I speak six languages and read economics for fun.<br>
+I love Diet Coke.
+</p>
+<div class="pics">
+<figure><a class="zoom" href="img/kid-flying.jpg"><img src="img/kid-flying.jpg" width="217" height="150" alt="Vineet as a boy with a radio transmitter, next to a white model jet"></a><figcaption>as a kid</figcaption></figure>
+<figure><a class="zoom" href="img/me-now.jpg"><img src="img/me-now.jpg" width="120" height="150" alt="Vineet, smiling, at a restaurant"></a><figcaption>now</figcaption></figure>
+</div>
+
+<a class="tw" href="https://x.com/vineetneo/status/1956876689545281586" target="_blank" rel="noopener"><img src="img/tweet-country.png" width="880" height="283" alt="Tweet by @vineetneo, 17 August 2025: if i ever get a chance to make the supreme sacrifice for my country in any event of war it would be the best way i would wanna go"></a>
+<a class="tw" href="https://x.com/vineetneo/status/2003478674147094824" target="_blank" rel="noopener"><img src="img/tweet-mufc.png" width="880" height="245" alt="Tweet by @vineetneo, 23 December 2025: if you're a MUFC fan you automatically understand that happiness is a choice"></a>
+<a class="tw" href="https://x.com/vineetneo/status/1238858552384471041" target="_blank" rel="noopener"><img src="img/tweet-class2020.png" width="880" height="283" alt="Tweet by @vineetneo, 14 March 2020: Dear Class of 2020, you thought you were gonna graduate? hahahahahahahhahahahahahaha #covid19 #corona"></a>
+
+<p style="margin-top:20px">Say hello: <a href="mailto:vineetmaliakal@gmail.com">vineetmaliakal@gmail.com</a> · <a href="mailto:vineet@automicrouas.com">vineet@automicrouas.com</a> (work) · <a href="https://wa.me/919492202020">WhatsApp</a> · <a href="https://www.linkedin.com/in/vineetneo">LinkedIn</a> · <a href="https://x.com/vineetneo">X</a> · <a href="https://www.instagram.com/vineetneo/">Instagram</a> · <a href="https://vineetneo.substack.com">Substack</a></p>
+
+</div>
+
+<dialog id="big" aria-label="Enlarged picture"><form method="dialog"><button>close</button></form><div id="bigIn"></div></dialog>
+
+<canvas id="trail" aria-hidden="true"></canvas>
+<div id="drone" aria-hidden="true"><svg viewBox="-20 -20 40 40" width="40" height="40">
+<path d="M-11-11L11 11M11-11L-11 11" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>
+<g fill="rgba(255,255,255,.65)" stroke="#111" stroke-width="1"><circle cx="-11" cy="-11" r="6.5"/><circle cx="11" cy="-11" r="6.5"/><circle cx="-11" cy="11" r="6.5"/><circle cx="11" cy="11" r="6.5"/></g>
+<g stroke="#111" stroke-width="1.6" stroke-linecap="round"><path class="blade" d="M-16.5-11h11"/><path class="blade" d="M5.5-11h11"/><path class="blade" d="M-16.5 11h11"/><path class="blade" d="M5.5 11h11"/></g>
+<rect x="-5" y="-5" width="10" height="10" rx="2.5" fill="#ff91a4" stroke="#111" stroke-width="1.5"/>
+<circle cx="0" cy="-2.6" r="1.3" fill="#111"/>
+</svg></div>
+<div id="dot" aria-hidden="true"></div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var flying = fine && !calm;
+  var droneOn = function (on) { if (flying) root.classList.toggle('drone-on', on); };
+
+  /* pictures open big */
+  var d = document.getElementById('big'), box = document.getElementById('bigIn');
+  if (d && d.showModal) {
+    document.querySelectorAll('a.zoom').forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        var img = a.querySelector('img'), el = document.createElement('img');
+        el.src = a.getAttribute('href'); el.alt = img ? img.alt : '';
+        box.innerHTML = ''; box.appendChild(el); droneOn(false); d.showModal();
+      });
+    });
+    d.addEventListener('click', function (e) { if (e.target === d || e.target.tagName === 'IMG') d.close(); });
+    d.addEventListener('close', function () { box.innerHTML = ''; droneOn(true); });
+  }
+
+  /* the pointer: a drone that chases your mouse, banks into turns and leaves a light trail */
+  if (!flying) return;
+  droneOn(true);
+  var drone = document.getElementById('drone'), dot = document.getElementById('dot');
+  var cv = document.getElementById('trail'), cx = cv.getContext('2d');
+  var size = function () { var r = Math.min(2, window.devicePixelRatio || 1); cv.width = innerWidth * r; cv.height = innerHeight * r; cx.setTransform(r, 0, 0, r, 0, 0); };
+  size(); addEventListener('resize', size);
+  var mx = -200, my = -200, x = -200, y = -200, vx = 0, vy = 0, tilt = 0, live = false, last = performance.now();
+  addEventListener('pointermove', function (e) {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    mx = e.clientX; my = e.clientY;
+    if (!live) { if (x < -100) { x = mx + 22; y = my + 24; } live = true; drone.style.opacity = dot.style.opacity = 1; }
+    dot.style.transform = 'translate(' + mx + 'px,' + my + 'px)';
+  }, { passive: true });
+  document.addEventListener('mouseleave', function () { live = false; drone.style.opacity = dot.style.opacity = 0; });
+  document.addEventListener('pointerover', function (e) { root.classList.toggle('lock', !!(e.target.closest && e.target.closest('a,button'))); });
+  addEventListener('pointerdown', function (e) {
+    var p = document.createElement('i'); p.className = 'ping';
+    p.style.left = e.clientX + 'px'; p.style.top = e.clientY + 'px';
+    document.body.appendChild(p); setTimeout(function () { p.remove(); }, 520);
+  });
+  (function frame(now) {
+    var dt = Math.min(2, (now - last) / 16.7); last = now;
+    var tx = mx + 22, ty = my + 24 + Math.sin(now / 380) * 2.5;
+    vx = (vx + (tx - x) * 0.06 * dt) * Math.pow(0.78, dt);
+    vy = (vy + (ty - y) * 0.06 * dt) * Math.pow(0.78, dt);
+    x += vx * dt; y += vy * dt;
+    tilt += (Math.max(-30, Math.min(30, vx * 2.4)) - tilt) * 0.18;
+    drone.style.transform = 'translate(' + (x - 20).toFixed(1) + 'px,' + (y - 20).toFixed(1) + 'px) rotate(' + tilt.toFixed(1) + 'deg)';
+    cx.globalCompositeOperation = 'destination-out';
+    cx.fillStyle = 'rgba(0,0,0,.09)'; cx.fillRect(0, 0, innerWidth, innerHeight);
+    cx.globalCompositeOperation = 'source-over';
+    if (live && Math.abs(vx) + Math.abs(vy) > 0.8) { cx.fillStyle = 'rgba(255,145,164,.9)'; cx.beginPath(); cx.arc(x, y, 1.7, 0, 6.2832); cx.fill(); }
+    requestAnimationFrame(frame);
+  })(performance.now());
+})();
+</script>
+</body>
+</html>
