@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from blog.images import image_size  # noqa: E402
-from blog.pages import inject_nav  # noqa: E402
+from blog.pages import NAV_END, NAV_START, inject_nav  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -244,6 +244,21 @@ class Landmarks(unittest.TestCase):
         self.assertEqual(parser.mains, 1)
         self.assertEqual(parser.parents, [True], "<main> is not inside #page")
         self.assertEqual(parser.outside, [], "paragraphs or pictures outside <main>")
+
+    def test_the_name_nav_and_rule_are_the_header(self):
+        """The name, the build's nav region and the pink rule sit in one <header> above <main>, the rule closing it, as
+        on the blog's pages (test_site): on the page as it is, and with the nav the build adds once there are posts."""
+        for state, page in (("no posts", source()), ("with posts", inject_nav(source(), has_posts=True))):
+            with self.subTest(state):
+                body = page[page.index("<body>"):]
+                self.assertEqual((body.count("<header>"), body.count("</header>")), (1, 1))
+                header = body[body.index("<header>"):body.index("</header>")]
+                self.assertIn("<h1>Vineet Maliakal</h1>", header)
+                self.assertEqual((header.count(NAV_START), header.count(NAV_END)), (1, 1))
+                self.assertEqual(header.count('id="nav"'), int(state == "with posts"))
+                self.assertTrue(header.rstrip().endswith("<hr>"), "the pink rule closes the header")
+                self.assertLess(body.index("</header>"), body.index("<main>"))
+                self.assertNotIn("<h1", body[body.index("</header>"):])
 
     def test_every_word_sits_in_a_landmark(self):
         """A screen reader that moves by landmark skips whatever sits outside one, and axe's 'region' rule reports it.
