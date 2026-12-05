@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import html
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Iterator, List, Optional, Set, Tuple
 from urllib.parse import quote
@@ -54,6 +55,17 @@ RAW_URL_KINDS = {"href": "link", "xlink:href": "link", "src": "image", "srcset":
 # Addresses a browser runs or loads that the build does not look for as a link or file (a form's, an embed's): their
 # scheme is checked, nothing else.
 RAW_URL_OTHER = {"action", "formaction", "data"}
+
+# Why a name may hold a space that is not one: macOS names a screenshot taken on a 12-hour clock
+# "Screenshot 2026-12-05 at 10.30.12\u202fAM.png", with a narrow no-break space before AM.
+TWELVE_HOUR = "a Mac on a 12-hour clock puts one before AM or PM"
+
+
+def odd_spaces(*texts: str) -> str:
+    """The kinds of space in texts that look like a plain space but are not ("a narrow no-break space"), or ""."""
+    kinds = sorted({unicodedata.name(c, "").lower() for text in texts for c in text if c.isspace() and c > "\x7f"})
+    return " and ".join(("an " if kind[0] in "aeiou" else "a ") + kind for kind in kinds if kind)
+
 
 URL = r"((?:[^()\s]|\([^()\s]*\))+)"
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
@@ -214,6 +226,11 @@ class _Renderer:
         # A line break inside the address is the editor's wrap: a space in the name.
         address = " ".join(part.strip() for part in address.split("\n"))
         fixed = re.sub(r"\s", lambda s: quote(s.group(0)), address)
+        odd = odd_spaces(address)
+        if odd:  # %20 would not reach the file: it has another character there
+            raise MarkdownError(line, f"this {kind} is not read, since a space ends its address, and one of its "
+                                      f"spaces is {odd}, which looks the same ({TWELVE_HOUR}): rename the file, or "
+                                      f"write the address exactly as {fixed}")
         raise MarkdownError(line, f"this {kind} is not read, since a space ends its address: write each space as "
                                   f"%20 ({fixed}), or rename the file")
 

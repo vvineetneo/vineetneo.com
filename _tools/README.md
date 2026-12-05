@@ -45,9 +45,11 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    Location off under Options in the iPhone's share sheet before AirDrop. Site-wide pictures can be linked from `/img/`. Name files without a leading
    `_`, `.`, `#` or `~` (cameras write `_DSC0042.JPG`: rename it), since GitHub Pages won't publish those, and write
    names in their exact case: the live site is case-sensitive even though a Mac is not. A space ends a Markdown
-   address, so write each space in a name as `%20`, or rename the file: a Mac's `Screenshot 2026-12-05 at 10.30.12.png`
-   is `![The shed](Screenshot%202026-12-05%20at%2010.30.12.png)`. A title after an address (`"…"`) is not read either.
-   The build stops on both. No file or folder at the top of
+   address, so rename a file with spaces in its name (a Mac's `Screenshot 2026-12-05 at 10.30.12.png` to
+   `shed.png`), or write each space as `%20`: `![The shed](Screenshot%202026-12-05%20at%2010.30.12.png)`. Always
+   rename a screenshot taken on a 12-hour clock: the space before its AM or PM is a narrow no-break space, which looks
+   the same but is not `%20`. A title after an address (`"…"`) is not read either. The build stops on each of these.
+   No file or folder at the top of
    the folder may be called `index.html`, in any case: that is the post's own page. Copy a picture in, never link it (`ln -s`): git
    commits only the link, so the build refuses one. If you change only the case of a name git already has
    (`Jars.jpg` to `jars.jpg`), git on a Mac does not notice: the build then fails and prints the `git mv` to run.

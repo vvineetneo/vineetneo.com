@@ -598,6 +598,16 @@ class SpacesInAddresses(unittest.TestCase):
         """macOS writes a narrow no-break space before AM or PM in a screenshot's name."""
         self.assertIn("10.30.12%E2%80%AFAM.png", self.error("![a shot](Screenshot at 10.30.12 AM.png)").message)
 
+    def test_a_narrow_space_is_named_and_the_file_renamed(self):
+        """%20 would not reach a file whose space is a narrow no-break space, so the message names that space and
+        says to rename the file, or to write the address exactly as shown, never to write each space as %20."""
+        message = self.error("![The shed](Screenshot 2026-12-05 at 10.30.12\u202fAM.png)").message
+        self.assertIn("narrow no-break space", message)
+        self.assertIn("12-hour clock", message)
+        self.assertIn("rename the file", message)
+        self.assertIn("Screenshot%202026-12-05%20at%2010.30.12%E2%80%AFAM.png", message)
+        self.assertNotIn("write each space as %20", message)
+
     def test_a_title_after_the_address_is_named(self):
         for text in ('![The shed](shed.png "At dusk")', "[the site](https://example.com/ 'Example')"):
             with self.subTest(text=text):

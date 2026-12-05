@@ -828,6 +828,12 @@ class WhatGitCommits(Site):
         (folder / NFD_NAME).write_bytes(png(40, 30))
         self.assertIn(f"blog/chai/{NFC_NAME}", build(self.root).files)
 
+    def test_a_narrow_space_in_a_name_git_has_is_named(self):
+        (self.root / "img" / "Shot 10.30\u202fPM.png").write_bytes(png(40, 30))
+        self.write("shed", post(body="![The shed](/img/shot%2010.30%20pm.png)"))
+        self.assertIn("/img/Shot 10.30\u202fPM.png is there, but one of the spaces is a narrow no-break space",
+                      self.problems())
+
     def test_a_case_only_rename_with_git_mv(self):
         self.case_insensitive()
         self.write("jars", post(body="![four jars](Jars.png)"))
@@ -1712,6 +1718,19 @@ class Messages(Site):
             "the name in its exact case",
             "shed.md: line 9: the image /img/KID.png points at nothing on the site; /img/kid.png is there: write "
             "the name in its exact case"])
+
+    def test_a_screenshot_named_on_a_12_hour_clock_says_to_rename_it(self):
+        """macOS puts a narrow no-break space before AM or PM in a screenshot's name: written as %20, the address
+        reaches no file, so the build says which file is there and why the address misses it."""
+        self.asset("shed", "Screenshot 2026-12-05 at 10.30.12\u202fAM.png", png(40, 30))
+        self.write("shed", post(body="![The shed](Screenshot%202026-12-05%20at%2010.30.12%20AM.png)"))
+        self.assertEqual(self.problems(),
+                         "shed.md: line 7: the image Screenshot%202026-12-05%20at%2010.30.12%20AM.png points at "
+                         "nothing on the site; Screenshot 2026-12-05 at 10.30.12\u202fAM.png is there, but one of "
+                         "the spaces is a narrow no-break space, which looks the same (a Mac on a 12-hour clock puts "
+                         "one before AM or PM): rename the file, and link the new name")
+        self.write("shed", post(body="![The shed](screenshot%202026-12-05%20at%2010.30.12%E2%80%AFAM.png)"))
+        self.assertTrue(self.problems().endswith("is there: write the name in its exact case"))
 
     def test_a_link_to_a_draft_says_it_is_a_draft(self):
         self.write("a", post(body="[half](/blog/half-written-idea/) ![x](/blog/half-written-idea/pic.png)"))

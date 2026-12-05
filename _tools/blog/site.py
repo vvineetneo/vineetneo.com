@@ -14,7 +14,7 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import unquote, urljoin, urlsplit
 
 from . import config, pages
-from .markdown import ATTR, start_tags
+from .markdown import ATTR, TWELVE_HOUR, odd_spaces, start_tags
 from .images import has_location, image_size
 from .posts import BuildError, Post, clutter, load_posts, nfc, read_source
 
@@ -22,6 +22,7 @@ SKIP_SCHEMES = re.compile(r"^([a-z][a-z0-9+.-]*:|//)", re.I)
 OUR_IMG = re.compile(r'<img src="([^"]*)" alt="([^"]*)">')
 # Picture formats a Mac shows (an iPhone's HEIC, a scanner's TIFF) that Chrome and Firefox do not.
 SAFARI_ONLY = {".heic": "an HEIC", ".heif": "an HEIF", ".tif": "a TIFF", ".tiff": "a TIFF"}
+SPACE = re.compile(r"\s")
 
 
 @dataclass
@@ -37,6 +38,12 @@ def _site_path(post: Post, url: str) -> Optional[str]:
         return None
     joined = urljoin(post.path, html.unescape(url.strip()))
     return unquote(urlsplit(joined).path)
+
+
+def _fold(name: str) -> str:
+    """A name as it reads: composed, in lower case, and each space a plain one (a narrow no-break space looks the
+    same: TWELVE_HOUR)."""
+    return SPACE.sub(" ", nfc(name).lower())
 
 
 def publishable(rel: str) -> bool:
@@ -86,12 +93,13 @@ class _Published:
         return exact_file(self.root, rel)
 
     def spelled(self, rel: str) -> Optional[str]:
-        """The file git (or, outside git, the disk) has under rel's name in another case, in its own case."""
+        """The file git (or, outside git, the disk) has under rel's name in another case, in its own case. Under
+        git, a name with another kind of space in it is found too."""
         if self.git is None:
             return _name_on_disk(self.root, rel, {})
         if not hasattr(self, "by_folded"):
-            self.by_folded = {name.lower(): name for name in self.composed}
-        found = self.by_folded.get(nfc(rel).lower())
+            self.by_folded = {_fold(name): name for name in self.composed}
+        found = self.by_folded.get(_fold(rel))
         return found if found and (self.root / found).is_file() else None
 
     def ignores(self, rel: str) -> bool:
@@ -136,10 +144,11 @@ def _target(site_path: str, files: Dict[str, bytes], published) -> Optional[str]
 
 
 def _spelled(site_path: str, files: Dict[str, bytes], published) -> Optional[str]:
-    """The file a site path would reach if its case were right, in the case the live site has it, or None."""
-    built = {nfc(path).lower(): path for path in files}
+    """The file a site path would reach if its case (or a kind of space) were right, as the live site has it, or
+    None."""
+    built = {_fold(path): path for path in files}
     for candidate in _candidates(site_path):
-        folded = nfc(candidate).lower()
+        folded = _fold(candidate)
         if folded in built:
             return built[folded]
         if not (folded + "/").startswith(config.OUTPUT_DIR + "/"):
@@ -281,6 +290,10 @@ def build(root: Path, drafts: bool = False) -> Outputs:
             own = f"{prefix}{post.slug}/"
             if not url.strip().startswith("/") and shown.startswith(own):
                 shown = shown[len(own):]
+            odd = SPACE.findall(spelled) != SPACE.findall(site_path) and odd_spaces(spelled, site_path)
+            if odd:
+                return (f"points at nothing on the site; {shown} is there, but one of the spaces is {odd}, which "
+                        f"looks the same ({TWELVE_HOUR}): rename the file, and link the new name")
             return f"points at nothing on the site; {shown} is there: write the name in its exact case"
         link = None if target in files else first_link(root, target)
         if link:
