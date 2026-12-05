@@ -1,4 +1,5 @@
 import datetime
+import os
 import sys
 import tempfile
 import unittest
@@ -170,6 +171,89 @@ class ReviewFixes(Base):
         self.assertIn("control character", found)
         found = self.problems("x.md", GOOD.replace("Mint, clove", "Mint,\x0c clove"))
         self.assertIn("line 2", found)
+
+
+class SourceFiles(Base):
+    """What sits in _blog/ on a Mac: dot-files, other encodings, odd extensions, links."""
+
+    def load_problems(self):
+        with self.assertRaises(BuildError) as caught:
+            load_posts(self.root)
+        return "\n".join(caught.exception.problems)
+
+    def test_dot_files_are_not_posts(self):
+        self.write("x.md", GOOD)
+        (self.root / "_blog" / "._x.md").write_bytes(b"\x00\x05\x16\x07\x00\x02\x00\x00\xb0")  # AppleDouble
+        (self.root / "_blog" / "._README.md").write_bytes(b"\x00\x05\x16\x07\xb0")
+        (self.root / "_blog" / ".#x.md").symlink_to("someone@mac.local.4242:1764900000")  # Emacs's lock
+        (self.root / "_blog" / ".obsidian").mkdir()
+        self.assertEqual([p.slug for p in load_posts(self.root)], ["x"])
+
+    def test_a_post_not_saved_as_utf8_names_its_file_and_line(self):
+        path = self.root / "_blog" / "cafe-notes.md"
+        path.write_bytes(GOOD.replace("Second paragraph.", "Café “notes”.").encode("cp1252"))
+        with self.assertRaises(BuildError) as caught:
+            load_post(path)
+        found = "\n".join(caught.exception.problems)
+        self.assertIn("cafe-notes.md: line 11", found)
+        self.assertIn("UTF-8", found)
+
+    def test_an_unreadable_post_names_its_file(self):
+        path = self.write("x.md", GOOD)
+        path.chmod(0)
+        if os.access(path, os.R_OK):
+            self.skipTest("this user can read any file")
+        with self.assertRaises(BuildError) as caught:
+            load_post(path)
+        self.assertIn("x.md: cannot be read", "\n".join(caught.exception.problems))
+
+    def test_an_extension_that_is_not_lower_case_md_stops_the_build(self):
+        self.write("x.md", GOOD)
+        for name in ("y-post.MD", "z-post.Md", "w-post.md.txt", "v-post.markdown"):
+            with self.subTest(name=name):
+                path = self.write(name, GOOD)
+                found = self.load_problems()
+                self.assertIn(f"_blog/{name}:", found)
+                self.assertIn(".md", found)
+                path.unlink()
+
+    def test_clutter_and_the_readme_are_left_alone(self):
+        self.write("x.md", GOOD)
+        self.write("README.md", "# How to write a post")
+        for name in (".DS_Store", "Thumbs.db", "desktop.ini"):
+            (self.root / "_blog" / name).write_bytes(b"x")
+        self.assertEqual([p.slug for p in load_posts(self.root)], ["x"])
+
+    def test_a_post_that_is_a_link_is_refused(self):
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        target = Path(outside.name) / "x.md"
+        target.write_text(GOOD, encoding="utf-8")
+        (self.root / "_blog" / "x.md").symlink_to(target)
+        found = self.load_problems()
+        self.assertIn("_blog/x.md: a symbolic link", found)
+
+    def test_links_in_a_post_folder_are_refused(self):
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (Path(outside.name) / "pic.jpg").write_bytes(b"x")
+        self.write("x.md", GOOD)
+        folder = self.root / "_blog" / "x"
+        folder.mkdir()
+        (folder / "pic.jpg").symlink_to(Path(outside.name) / "pic.jpg")
+        (folder / "more").symlink_to(outside.name)
+        found = self.load_problems()
+        self.assertIn("_blog/x/pic.jpg: a symbolic link", found)
+        self.assertIn("_blog/x/more: a symbolic link", found)
+        self.assertNotIn("more/pic.jpg", found)
+
+    def test_a_post_folder_that_is_a_link_is_refused(self):
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (Path(outside.name) / "pic.jpg").write_bytes(b"x")
+        self.write("x.md", GOOD)
+        (self.root / "_blog" / "x").symlink_to(outside.name)
+        self.assertIn("_blog/x: a symbolic link", self.load_problems())
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,6 +17,8 @@ DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 KEYS = ("title", "date", "description", "seo_title", "updated", "image", "draft")
 REQUIRED = ("title", "date", "description")
 IGNORED_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
+LINKED = ("a symbolic link; git commits the link, not the file, so the live site would not have it: "
+          "put the file itself here")
 # Characters XML 1.0 forbids (the feed would break for every reader), often pasted from Word or PowerPoint.
 CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
 
@@ -58,6 +61,22 @@ class Post:
         return config.SITE + self.path
 
 
+def read_source(path: Path, name: str) -> str:
+    """A source file's text, with its newlines made plain. Raises BuildError naming the file when it
+    cannot be read or is not UTF-8."""
+    try:
+        data = Path(path).read_bytes()
+    except OSError as error:
+        raise BuildError([f"{name}: cannot be read ({error.strerror})"])
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        before = data[:error.start]
+        line = before.count(b"\n") + before.count(b"\r") - before.count(b"\r\n") + 1
+        raise BuildError([f"{name}: line {line}: the file is not saved as UTF-8; save it again as UTF-8"])
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _value(raw: str) -> str:
     raw = raw.strip()
     if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'" and raw[0] not in raw[1:-1]:
@@ -86,7 +105,10 @@ def load_post(path: Path) -> Post:
         problems.append("the file name is the post's address: use lowercase letters, digits and single hyphens, "
                         "as mint-clove-saunf.md")
 
-    text = path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    try:
+        text = read_source(path, name)
+    except BuildError as error:
+        raise BuildError(error.problems + [f"{name}: {p}" for p in problems])
     if text.startswith("﻿"):
         text = text[1:]
     lines = text.split("\n")
@@ -159,33 +181,72 @@ def load_post(path: Path) -> Post:
                 draft=draft_raw == "true", body_line=body_line)
 
 
-def _assets(folder: Path) -> List[str]:
-    if not folder.is_dir():
+def _assets(folder: Path, problems: List[str]) -> List[str]:
+    """The files in a post's folder, as paths inside it. A link is reported, never followed."""
+    if folder.is_symlink() or not folder.is_dir():
         return []
-    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*")
-                  if p.is_file() and p.name not in IGNORED_FILES and not p.name.startswith("."))
+    found = []
+    for here, dirs, names in os.walk(folder):
+        base = Path(here)
+        linked = [d for d in dirs if (base / d).is_symlink()]
+        for name in linked:
+            dirs.remove(name)  # os.walk lists a linked folder; never enter it
+        for name in linked + names:
+            path = base / name
+            if name in IGNORED_FILES or name.startswith("."):
+                continue
+            rel = path.relative_to(folder).as_posix()
+            if path.is_symlink():
+                problems.append(f"{config.SOURCE_DIR}/{folder.name}/{rel}: {LINKED}")
+            elif path.is_file():
+                found.append(rel)
+    return sorted(found)
 
 
 def load_posts(root: Path, drafts: bool = False) -> List[Post]:
     """Every post in <root>/_blog, newest first. Drafts only when asked for."""
     source = Path(root) / config.SOURCE_DIR
+    if source.is_symlink():
+        raise BuildError([f"{config.SOURCE_DIR}: {LINKED}"])
     if not source.is_dir():
         return []
     posts: List[Post] = []
     problems: List[str] = []
-    for path in sorted(source.glob("*.md")):
-        if path.name.lower() == "readme.md":
+    files: List[Path] = []
+    folders: List[Path] = []
+    stems = set()
+    for path in sorted(source.iterdir()):
+        name = path.name
+        if name.startswith(".") or name in IGNORED_FILES:
+            continue  # Finder's ._x.md, Emacs's .#x.md lock, .DS_Store: never posts
+        is_dir = path.is_dir() and not path.is_symlink()
+        if not is_dir and path.suffix.lower() == ".md":
+            stems.add(path.stem)
+        if path.is_symlink():
+            problems.append(f"{config.SOURCE_DIR}/{name}: {LINKED}")
+        elif is_dir:
+            folders.append(path)
+        elif name.lower() == "readme.md":
             continue
+        elif not path.is_file():
+            problems.append(f"{config.SOURCE_DIR}/{name}: not a file")
+        elif path.suffix == ".md":
+            files.append(path)
+        elif path.suffix.lower() == ".md":
+            problems.append(f"{config.SOURCE_DIR}/{name}: name it {path.stem}.md, with .md in lower case")
+        else:
+            problems.append(f"{config.SOURCE_DIR}/{name}: only posts go here, each named <slug>.md (.md in lower "
+                            f"case), with its pictures in <slug>/; rename it, or move it out of {config.SOURCE_DIR}/")
+    for path in files:
         try:
             post = load_post(path)
         except BuildError as error:
             problems.extend(error.problems)
             continue
-        post.assets = _assets(source / post.slug)
+        post.assets = _assets(source / post.slug, problems)
         posts.append(post)
-    names = {p.stem for p in source.glob("*.md")}
-    for folder in sorted(p for p in source.iterdir() if p.is_dir()):
-        if folder.name not in names:
+    for folder in folders:
+        if folder.name not in stems:
             problems.append(f"{config.SOURCE_DIR}/{folder.name}/: a folder with no post {folder.name}.md")
     if problems:
         raise BuildError(problems)

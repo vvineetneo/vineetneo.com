@@ -12,7 +12,10 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 ## Publish a post
 
 1. Write `_blog/<slug>.md`. The file name is the address: `_blog/mint-clove.md` becomes
-   `vineetneo.com/blog/mint-clove/`. Use lowercase letters, digits and hyphens. Start it with front matter:
+   `vineetneo.com/blog/mint-clove/`. Use lowercase letters, digits and hyphens, and `.md` in lower case. Save it
+   as UTF-8 (any code editor does; in TextEdit, Format > Make Plain Text first). Only posts, their folders and
+   `README.md` go in `_blog/`: anything else there stops the build, and names starting with `.` are skipped.
+   Start it with front matter:
 
    ```
    ---
@@ -31,7 +34,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 2. Pictures go in `_blog/<slug>/` (`_blog/mint-clove/jars.jpg`, written `![Four jars of beads](jars.jpg)`).
    Every picture needs its alt text. Site-wide pictures can be linked from `/img/`. Name files without a leading
    `_`, `.`, `#` or `~` (cameras write `_DSC0042.JPG`: rename it), since GitHub Pages won't publish those, and write
-   names in their exact case: the live site is case-sensitive even though a Mac is not.
+   names in their exact case: the live site is case-sensitive even though a Mac is not. Copy a picture in, never
+   link it (`ln -s`): git commits only the link, so the build refuses one.
 
 3. Build and look:
 
