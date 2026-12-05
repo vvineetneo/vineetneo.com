@@ -184,10 +184,11 @@ I love Diet Coke.
   /* the drone hides the system's pointer only while it flies, and not while a picture is open */
   var show = function () { root.classList.toggle('drone-on', flying && !zoomed); };
 
-  /* pictures open big */
+  /* pictures open big; a screen reader is told so only here, since without the script the link goes to the picture */
   var d = document.getElementById('big'), box = document.getElementById('bigIn');
   if (d && d.showModal) {
     document.querySelectorAll('a.zoom').forEach(function (a) {
+      a.setAttribute('aria-haspopup', 'dialog');
       a.addEventListener('click', function (e) {
         e.preventDefault();
         var img = a.querySelector('img'), el = document.createElement('img'), href = a.getAttribute('href');

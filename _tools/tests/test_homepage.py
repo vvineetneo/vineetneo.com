@@ -1,6 +1,6 @@
 """The homepage, which is written by hand: its pictures (every file is there, every <img> carries its size, the load
-hints stay where they belong), the drone that stands in for the pointer, the size of its small targets and its
-landmarks."""
+hints stay where they belong), the drone that stands in for the pointer, the size of its small targets, and what a
+screen reader is told."""
 
 import re
 import sys
@@ -237,6 +237,14 @@ class Landmarks(unittest.TestCase):
         self.assertEqual(parser.mains, 1)
         self.assertEqual(parser.parents, [True], "<main> is not inside #page")
         self.assertEqual(parser.outside, [], "paragraphs or pictures outside <main>")
+
+    def test_zoom_links_say_they_open_a_dialog(self):
+        """A zoom link opens a dialog only when the script has given it one (showModal), so the script, not the markup,
+        says so: without the script the link simply goes to the picture."""
+        code = script()
+        branch = code[code.index("d.showModal) {"):code.index("/* the pointer")]
+        self.assertIn("a.setAttribute('aria-haspopup', 'dialog')", branch)
+        self.assertNotIn("aria-haspopup", source().replace(code, ""))
 
 
 if __name__ == "__main__":
