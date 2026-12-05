@@ -1145,6 +1145,58 @@ class LocalFiles(Site):
                                  capture_output=True, text=True, check=True).stdout
         self.assertEqual(ignored, "")
 
+    def outside(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        return Path(folder.name)
+
+    def teasers(self):
+        return self.root / config.TEASER_DIR
+
+    def test_a_teaser_that_is_a_link_is_replaced_never_written_through(self):
+        notes = self.outside() / "notes.html"
+        notes.write_text("my own notes")
+        stale = self.outside() / "kept.html"
+        stale.write_text("kept")
+        self.three_posts()
+        self.teasers().mkdir(parents=True)
+        (self.teasers() / "newer-substack.html").symlink_to(notes)
+        (self.teasers() / "gone-substack.html").symlink_to(stale)
+        nowhere = self.outside() / "nowhere.html"
+        (self.teasers() / "older-substack.html").symlink_to(nowhere)  # a dangling link: writing would create it
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertFalse(os.path.lexists(nowhere))
+        self.assertTrue((self.teasers() / "older-substack.html").is_file())
+        self.assertEqual(notes.read_text(), "my own notes")
+        self.assertEqual(stale.read_text(), "kept")
+        teaser = self.teasers() / "newer-substack.html"
+        self.assertFalse(teaser.is_symlink())
+        self.assertIn(b"A newer post", teaser.read_bytes())
+        self.assertFalse(os.path.lexists(self.teasers() / "gone-substack.html"))
+
+    def test_a_teaser_folder_that_is_a_link_is_replaced_and_what_it_points_at_kept(self):
+        outside = self.outside()
+        (outside / "old-substack.html").write_text("an old teaser of mine")
+        self.three_posts()
+        self.teasers().parent.mkdir()
+        self.teasers().symlink_to(outside)
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertFalse(self.teasers().is_symlink())
+        self.assertTrue((self.teasers() / "newer-substack.html").is_file())
+        self.assertEqual(sorted(p.name for p in outside.iterdir()), ["old-substack.html"])
+
+    def test_with_no_posts_a_linked_teaser_folder_is_removed_and_nothing_it_holds(self):
+        outside = self.outside()
+        (outside / "old-substack.html").write_text("an old teaser of mine")
+        self.teasers().parent.mkdir()
+        self.teasers().symlink_to(outside)
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertFalse(os.path.lexists(self.teasers()))
+        self.assertTrue((outside / "old-substack.html").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
