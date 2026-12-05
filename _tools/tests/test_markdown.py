@@ -599,6 +599,27 @@ class TagsInOnePass(unittest.TestCase):
         out = render('<div><!-- <a href="old/"> --><a href="new/">n</a><!-- x > y --><img src="a.png" alt="a"></div>')
         self.assertEqual((out.links, out.images), ([("new/", 1)], [("a.png", 1)]))
 
+    def test_a_quote_left_open_in_a_raw_block_is_refused(self):
+        """A browser runs an unclosed quoted value on into the next blocks, hiding them or reading their text as
+        attributes, so the build stops on one, on the attribute's line."""
+        for text, line, name, mark in (
+                ('<figure><img src="jar.png" alt="A jar of beads></figure>\n\nThe second paragraph.', 1, "alt", '"'),
+                ('<div><a title="\n\nx" href="javascript:alert(document.domain)" class="', 1, "title", '"'),
+                ("Intro.\n\n<p><img src='a.png'\n  alt='it></p>", 4, "alt", "'"),
+                ('<div>x</div class="y>\n\nText.', 1, "class", '"')):
+            with self.subTest(text=text):
+                with self.assertRaises(MarkdownError) as caught:
+                    render(text)
+                self.assertEqual(caught.exception.line, line)
+                self.assertIn(f"{name}=", caught.exception.message)
+                self.assertIn(f"closing {mark}", caught.exception.message)
+
+    def test_quotes_a_browser_closes_still_build(self):
+        for text in ("<div><a href=\"q/\" title=it's>q</a></div>", '<p>It\'s a "fine" day.</p>',
+                     '<figure><img src="a.png" alt="over\ntwo lines"></figure>', "<p><img src=a.png alt='\"'></p>"):
+            with self.subTest(text=text):
+                render(text)
+
     def test_a_comment_opener_inside_a_quoted_value_does_not_hold_the_block_open(self):
         for tag in ('<figure><img src="/img/og-default.png" alt="An arrow, <!-- in HTML"><figcaption>Card</figcaption>'
                     '</figure>', '<div title="How to write <!-- in HTML">A note.</div>'):

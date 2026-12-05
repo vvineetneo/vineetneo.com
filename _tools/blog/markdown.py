@@ -253,7 +253,17 @@ class _Renderer:
     def raw_tags(self, block: str, line: int) -> None:
         """Read a raw HTML block's start tags, comments and text skipped: check their pictures' alt text, their
         addresses and their headings' levels, and keep their ids from headings. `line` is the block's first line."""
-        for tag in start_tags(block):
+        for tag in MARKUP.finditer(block):
+            if tag.group(1) is None:
+                continue  # a comment
+            # A value the scanner read as bare though it opens with a quote has no closing quote in the block: a
+            # browser runs it on into the next blocks, hiding them or reading their text as attributes.
+            for a in ATTR.finditer(tag.group(2)):
+                if (a.group(4) or "")[:1] in ('"', "'"):
+                    raise MarkdownError(line + block.count("\n", 0, tag.start(2) + a.start()),
+                                        f"the quote after {a.group(1)}= never closes: add the closing {a.group(4)[0]}")
+            if tag.group(1)[0] == "/":
+                continue  # an end tag
             attrs = [(a.group(1).lower(), next((g for g in a.groups()[1:] if g is not None), None),
                       tag.start(2) + a.start()) for a in ATTR.finditer(tag.group(2))]
             element = tag.group(1).lower()
