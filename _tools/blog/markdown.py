@@ -12,6 +12,7 @@ import html
 import re
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
+from urllib.parse import quote
 
 RESERVED_IDS = {"page", "nav"}
 
@@ -46,6 +47,12 @@ URL = r"((?:[^()\s]|\([^()\s]*\))+)"
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
 IMAGE = re.compile(r"!\[([^\]]*)\]\(\s*" + URL + r"\s*\)")
 LINK = re.compile(r"\[([^\]]+)\]\(\s*" + URL + r"\s*\)")
+# What is left of a picture or link that IMAGE and LINK could not read, its address holding a space: ![a](b c.png).
+UNREAD = re.compile(r"(!?)\[[^\[\]]*\]\(([^()]*)\)")
+UNREAD_TITLE = re.compile(r"""\s("[^"]*"|'[^']*')\Z""")
+# A link's text in brackets may be prose ("[1](see p. 4)"); it is taken for an address when it has a "/", starts
+# with "#" or ends in a file's extension (a dot, then a letter).
+ADDRESS_LIKE = re.compile(r"/|^#|\.[A-Za-z][A-Za-z0-9]{0,4}(?:[?#]|$)")
 STRONG_EM = re.compile(r"\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*", re.S)
 STRONG = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", re.S)
 EM = re.compile(r"(?<![\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])", re.S)
@@ -144,6 +151,8 @@ class _Renderer:
             return keep(f'<a href="{attr(href)}">{self.emphasis(label)}</a>', m.group(0))
 
         text = LINK.sub(link, text)
+        for m in UNREAD.finditer(text):
+            self.check_unread("picture" if m.group(1) else "link", plain(m.group(2)).strip(), line_of(m))
         text = self.emphasis(text)
         while TOKEN.search(text):
             text = TOKEN.sub(lambda m: stash[int(m.group(1))], text)
@@ -166,6 +175,25 @@ class _Renderer:
         if unsafe:
             shown = CONTROL.sub(lambda c: repr(c.group(0))[1:-1], url if written is None else written)
             raise MarkdownError(line, f"a {unsafe.group(1).lower()}: address is not allowed: {shown}")
+
+    @staticmethod
+    def check_unread(kind: str, address: str, line: int) -> None:
+        """Refuse a picture or link that would show as typed because of a space in its address (a Mac names a
+        screenshot "Screenshot 2026-12-05 at 10.30.12.png"), or a title after it, which the converter does not
+        read. Text in brackets that is not an address is prose, and stays text."""
+        title = UNREAD_TITLE.search(address)
+        if title and (kind == "picture" or ADDRESS_LIKE.search(address[:title.start()].rstrip())):
+            raise MarkdownError(line, f"this {kind} is not read: the build reads no title after an address; "
+                                      f"remove {title.group(1)}")
+        if not re.search(r"\s", address) or not (kind == "picture" or ADDRESS_LIKE.search(address)):
+            return
+        if address.startswith("<") and address.endswith(">"):
+            address = address[1:-1].strip()
+        # A line break inside the address is the editor's wrap: a space in the name.
+        address = " ".join(part.strip() for part in address.split("\n"))
+        fixed = re.sub(r"\s", lambda s: quote(s.group(0)), address)
+        raise MarkdownError(line, f"this {kind} is not read, since a space ends its address: write each space as "
+                                  f"%20 ({fixed}), or rename the file")
 
     # ----- blocks -----
 

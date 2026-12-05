@@ -36,7 +36,10 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    Every picture needs its alt text, an `<img>` in raw HTML too: `alt="what it shows"`, or `alt=""` for one that is
    only decoration. Site-wide pictures can be linked from `/img/`. Name files without a leading
    `_`, `.`, `#` or `~` (cameras write `_DSC0042.JPG`: rename it), since GitHub Pages won't publish those, and write
-   names in their exact case: the live site is case-sensitive even though a Mac is not. No file or folder at the top of
+   names in their exact case: the live site is case-sensitive even though a Mac is not. A space ends a Markdown
+   address, so write each space in a name as `%20`, or rename the file: a Mac's `Screenshot 2026-12-05 at 10.30.12.png`
+   is `![The shed](Screenshot%202026-12-05%20at%2010.30.12.png)`. A title after an address (`"…"`) is not read either.
+   The build stops on both. No file or folder at the top of
    the folder may be called `index.html`, in any case: that is the post's own page. Copy a picture in, never link it (`ln -s`): git
    commits only the link, so the build refuses one. If you change only the case of a name git already has
    (`Jars.jpg` to `jars.jpg`), git on a Mac does not notice: the build then fails and prints the `git mv` to run.
@@ -52,8 +55,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 
    then open `http://localhost:8765/blog/`. The build stops, and writes nothing, if anything is wrong: a missing
    field, a description or title too long, a link or picture that points at nothing, a picture without alt text, a
-   `javascript:` or `data:` address (however it is spelled), a `#` heading or an `<h1>`, a heading that skips a
-   level.
+   space in a link or picture's address, a `javascript:` or `data:` address (however it is spelled), a `#` heading
+   or an `<h1>`, a heading that skips a level.
 
 4. Commit and push: `_blog/`, `blog/`, `index.html`, `404.html`, `sitemap.xml`, `robots.txt`, and any new picture
    in `img/`. (The first post changes `404.html` and `index.html` too: both get the nav.)

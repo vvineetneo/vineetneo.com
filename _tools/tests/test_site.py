@@ -1087,6 +1087,18 @@ class ReadAsABrowserReadsIt(Site):
         self.assertEqual(self.problems(),
                          "a.md: line 9: a javascript: address is not allowed: java&#9;script:alert(1)")
 
+    def test_a_picture_named_with_spaces_says_how_to_write_it(self):
+        name = "Screenshot 2026-12-05 at 10.30.12.png"
+        self.asset("a", name, png(400, 300))
+        self.write("a", post(body=f"Intro.\n\n![The shed at dusk]({name})"))
+        self.assertEqual(self.problems(),
+                         "a.md: line 9: this picture is not read, since a space ends its address: write each space "
+                         "as %20 (Screenshot%202026-12-05%20at%2010.30.12.png), or rename the file")
+        self.write("a", post(body="Intro.\n\n![The shed at dusk](Screenshot%202026-12-05%20at%2010.30.12.png)"))
+        page = build(self.root).files["blog/a/index.html"].decode()
+        self.assertIn('<img src="Screenshot%202026-12-05%20at%2010.30.12.png" alt="The shed at dusk" '
+                      'width="400" height="300">', page)
+
 
 if __name__ == "__main__":
     unittest.main()

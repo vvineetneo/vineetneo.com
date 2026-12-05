@@ -496,5 +496,72 @@ class AddressesAsABrowserReadsThem(unittest.TestCase):
                                       ("data-chart.png", 5)])
 
 
+class SpacesInAddresses(unittest.TestCase):
+    """A Markdown address ends at a space, so a picture or link with one is not read; the build says so, and how
+    to write it, rather than show the text as typed."""
+
+    SHOT = "Screenshot%202026-12-05%20at%2010.30.12.png"
+
+    def error(self, text):
+        with self.assertRaises(MarkdownError) as caught:
+            render(text)
+        return caught.exception
+
+    def test_a_picture_with_a_space_in_its_address_is_an_error(self):
+        error = self.error("Intro.\n\n![The shed at dusk](Screenshot 2026-12-05 at 10.30.12.png)")
+        self.assertEqual(error.line, 3)
+        self.assertIn("%20", error.message)
+        self.assertIn(self.SHOT, error.message)
+        self.assertIn("rename", error.message)
+
+    def test_a_link_with_a_space_in_its_address_is_an_error(self):
+        for text, fixed in (("See [the report](My Report.pdf).", "My%20Report.pdf"),
+                            ("See [the post](/blog/my post/).", "/blog/my%20post/"),
+                            ("See [the site](https://example.com/a page).", "https://example.com/a%20page"),
+                            ("[![A shot](my shot.png)](https://example.com/)", "my%20shot.png")):
+            with self.subTest(text=text):
+                self.assertIn(fixed, self.error(text).message)
+        self.assertIn("link", self.error("See [the report](My Report.pdf).").message)
+        self.assertIn("picture", self.error("[![A shot](my shot.png)](https://example.com/)").message)
+
+    def test_the_error_is_on_the_line_the_picture_starts(self):
+        self.assertEqual(self.error("Words\nand ![a shot](my shot.png) here.").line, 2)
+        error = self.error("Words.\n\n![a shot](Screenshot 2026-12-05\nat 10.30.12.png)")
+        self.assertEqual(error.line, 3)
+        self.assertIn(self.SHOT, error.message)
+
+    def test_a_narrow_space_is_encoded_as_itself(self):
+        """macOS writes a narrow no-break space before AM or PM in a screenshot's name."""
+        self.assertIn("10.30.12%E2%80%AFAM.png", self.error("![a shot](Screenshot at 10.30.12 AM.png)").message)
+
+    def test_a_title_after_the_address_is_named(self):
+        for text in ('![The shed](shed.png "At dusk")', "[the site](https://example.com/ 'Example')"):
+            with self.subTest(text=text):
+                message = self.error(text).message
+                self.assertIn("title", message)
+                self.assertNotIn("%20", message)
+
+    def test_an_address_written_with_percent_20_is_read(self):
+        self.assertEqual(html(f"![The shed]({self.SHOT})"), f'<p><img src="{self.SHOT}" alt="The shed"></p>')
+
+    def test_prose_with_brackets_is_text(self):
+        for text in ("He wrote [sic] (twice).", "[1](see p. 4)", "a [b](c d) e", "Prices [in INR](approx, 2026).",
+                     "Use [brackets](like this) for asides.", "[x](i.e. this one)", "[a](see fig. 3.2)",
+                     "Write `![a shot](my shot.png)` for a picture.", "[x]( )", "[a] (b c.png)"):
+            with self.subTest(text=text):
+                self.assertNotIn("<a", html(text))
+                self.assertNotIn("<img", html(text))
+
+    def test_a_long_or_unclosed_address_is_fast(self):
+        import time
+        start = time.perf_counter()
+        render("[a](" + "word " * 20000)
+        render("![a](" * 3000 + "x y")
+        for text in ("![a](a" + " " * 20000 + "b)", "![a](a" + " " * 20000 + '"t")'):
+            with self.assertRaises(MarkdownError):
+                render(text)
+        self.assertLess(time.perf_counter() - start, 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()
