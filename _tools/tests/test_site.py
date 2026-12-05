@@ -609,5 +609,28 @@ class ShareImageAddress(Site):
         self.assertEqual(self.share(url), ("https://example.com/My%20pic.png?w=1200&h=630",) * 2)
 
 
+class Accessibility(Site):
+    TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
+
+    def css(self, name):
+        return (self.TEMPLATES / name).read_text(encoding="utf-8")
+
+    def pages(self):
+        """Every page the build writes from a template, with posts, and the 404 page without any."""
+        built = {"404.html (no posts)": build(self.root).files["404.html"].decode()}
+        self.three_posts()
+        files = build(self.root).files
+        for path in ("404.html", "blog/index.html", "blog/newer/index.html"):
+            built[path] = files[path].decode()
+        return built
+
+    def test_stacked_nav_links_are_24px_apart(self):
+        """From 800px the two links stand one above the other: each line 24px tall (WCAG 2.5.8)."""
+        wide = re.search(r"@media\(min-width:800px\)\{(.*)\}\s*$", self.css("nav.css"), re.S).group(1)
+        rule = re.search(r"#nav\{([^}]*)\}", wide).group(1)
+        self.assertIn("line-height:24px", rule.split(";"))
+
+
+
 if __name__ == "__main__":
     unittest.main()
