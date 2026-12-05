@@ -52,7 +52,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    No file or folder at the top of
    the folder may be called `index.html`, in any case: that is the post's own page. Copy a picture in, never link it (`ln -s`): git
    commits only the link, so the build refuses one. If you change only the case of a name git already has
-   (`Jars.jpg` to `jars.jpg`), git on a Mac does not notice: the build then fails and prints the `git mv` to run.
+   (`Jars.jpg` to `jars.jpg`), git on a Mac does not notice: the build writes the site, then fails and prints the
+   `git mv` to run. Run it before you commit.
    For a file outside the blog, such as one in `img/`, it prints both ways: the `mv` that puts the old case back,
    or, once every page links the new name, the `git mv`. What the build writes (`blog/`, `index.html`, `404.html`,
    `sitemap.xml`, `robots.txt`) keeps the build's names: renamed in another case, the build gives it its name back.
@@ -64,7 +65,7 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    python3 -m http.server 8765
    ```
 
-   then open `http://localhost:8765/blog/`. The build stops, and writes nothing, if anything is wrong: a missing
+   then open `http://localhost:8765/blog/`. The build stops, and writes nothing, on any of these: a missing
    field, a description or title too long, a link or picture that points at nothing, a link to a section a post or
    the homepage does not have, a picture without alt text, a space in a link or picture's address, a `javascript:`
    or `data:` address (however it is spelled), a `#` heading or an `<h1>`, a heading that skips a level, a quote
