@@ -26,6 +26,11 @@ BLOCK_TAGS = (
 )
 RAW_START = re.compile(r"^ {0,3}(<(?:" + BLOCK_TAGS + r")(?:[\s/>]|$)|</(?:" + BLOCK_TAGS + r")>|<!--)", re.I)
 MORE = re.compile(r"^ {0,3}<!--\s*more\s*-->\s*$", re.I)
+# HTML's inline tags a post might use. A line opening with one is not raw HTML (only a block tag opens that), so it
+# would show on the page as typed: the build stops on it instead.
+INLINE_TAGS = "a|abbr|b|bdi|bdo|br|cite|code|data|del|dfn|em|i|img|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|" \
+              "time|u|var|wbr"
+INLINE_START = re.compile(r"(</?(?:" + INLINE_TAGS + r"))(?:[\s/>]|$)", re.I)
 HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
 FENCE = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})[ \t]*(\S*)(?:[ \t].*)?$")
 RULE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
@@ -250,9 +255,14 @@ class _Renderer:
         """A paragraph's lines. A line's trailing two spaces or backslash stay for inline(), which makes them
         breaks only outside code spans."""
         parts = []
-        for i, (_, text) in enumerate(lines):
+        for i, (number, text) in enumerate(lines):
             last = i == len(lines) - 1
             text = text.strip() if last else text.lstrip()
+            tag = INLINE_START.match(text)
+            if tag:
+                raise MarkdownError(number, f"this {tag.group(1)}> would show on the page as typed, since raw HTML "
+                                            f"must open with a block tag: put it inside <p> or <figure>, or write it "
+                                            f"in Markdown")
             if not (text.endswith("  ") or text.endswith("\\")):
                 text = text.rstrip()
             parts.append(text)

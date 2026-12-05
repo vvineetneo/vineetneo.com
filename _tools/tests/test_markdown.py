@@ -336,6 +336,43 @@ class OneLevelLists(unittest.TestCase):
                          '<ol start="2">\n<li>Run</li>\n</ol>')
 
 
+class LinesOpeningWithAnInlineTag(unittest.TestCase):
+    """Raw HTML opens only with a block tag. A line that opens with <img>, <a> or another inline tag would show on
+    the page as typed, with no picture and none of a picture's checks, so the build stops on it."""
+
+    def error(self, text):
+        with self.assertRaises(MarkdownError) as caught:
+            render(text)
+        return caught.exception
+
+    def test_a_lone_picture_tag_stops_the_build(self):
+        error = self.error('Intro.\n\n<img src="jars.jpg" alt="Four jars of beads" width="384" height="216">')
+        self.assertEqual(error.line, 3)
+        self.assertEqual(error.message, "this <img> would show on the page as typed, since raw HTML must open with "
+                                        "a block tag: put it inside <p> or <figure>, or write it in Markdown")
+
+    def test_other_inline_tags_stop_it_too(self):
+        for text, line in (('<a href="/blog/x/">x</a>', 1), ("<span>s</span>", 1), ("</a>", 1), ("<BR>", 1),
+                           ("   <strong>Note:</strong> this.", 1), ("Text\n<em>more</em>", 2),
+                           ('> <img src="a.png" alt="a">', 1), ('- one\n- <img src="a.png" alt="a">', 2),
+                           ("- one\n<b>two</b>", 2)):
+            with self.subTest(text=text):
+                self.assertEqual(self.error(text).line, line)
+
+    def test_block_tags_text_and_code_are_unchanged(self):
+        for text, out in (('<figure><img src="a.png" alt="a"></figure>', '<figure><img src="a.png" alt="a"></figure>'),
+                          ('<p><a href="/x/">x</a></p>', '<p><a href="/x/">x</a></p>'),
+                          ("A <span>span</span>", "<p>A &lt;span&gt;span&lt;/span&gt;</p>"),
+                          ("<slug>.md is the file", "<p>&lt;slug&gt;.md is the file</p>"),
+                          ("<https://example.com>", "<p>&lt;https://example.com&gt;</p>"),
+                          ("<a@b.com> and <3", "<p>&lt;a@b.com&gt; and &lt;3</p>"),
+                          ('`<img src="a.png">` is a tag', '<p><code>&lt;img src="a.png"&gt;</code> is a tag</p>'),
+                          ('```html\n<img src="a.png">\n```', '<pre tabindex="0"><code class="language-html">'
+                                                                  '&lt;img src="a.png"&gt;</code></pre>')):
+            with self.subTest(text=text):
+                self.assertEqual(html(text), out)
+
+
 class RawTags(unittest.TestCase):
     """Raw HTML's addresses are read from its real tags only: never from comments or text (third review)."""
 

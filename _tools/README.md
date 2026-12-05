@@ -98,10 +98,12 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 | `- item`, `1. item` | lists, one level: an item or code block indented under an item stops the build, so put sub-items in a list of their own, and code after the list |
 | ```` ``` ```` on the lines around code | a code block |
 | `---` | a thin rule |
-| A line starting with `<table>`, `<figure>`, `<div>`… | raw HTML, up to the next blank line |
+| A line starting with a block tag (`<p>`, `<figure>`, `<div>`, `<table>`, `<picture>`, `<video>`…) | raw HTML, up to the next blank line |
+| A line starting with `<!--` | a comment, up to its `-->`, blank lines included |
 | `<!--more-->` | where the Substack teaser ends |
 
-Anything else is shown as typed.
+Anything else is shown as typed. A line starting with `<img>`, `<a>`, `<span>` or another inline tag would be too,
+so the build stops on it: put the tag inside `<p>` or `<figure>`.
 
 ## Other commands
 
