@@ -716,5 +716,51 @@ class SymbolicLinks(Site):
         self.assertIn("is a symbolic link", self.problems())
 
 
+class WhatGitCommits(Site):
+    """The live site is what git commits, in git's spelling, so the build checks a post's files against git."""
+
+    def setUp(self):
+        super().setUp()
+        self.git("init", "-q")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                               "-c", "commit.gpgsign=false", *args],
+                              cwd=self.root, check=True, capture_output=True, text=True).stdout
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", "A commit")
+
+    def test_a_post_file_git_ignores_is_refused(self):
+        (self.root / ".git" / "info" / "exclude").write_text("*.zip\n")
+        self.write("kit-post", post(body="[Download the kit](kit.zip)"))
+        self.asset("kit-post", "kit.zip", b"PK")
+        found = self.problems()
+        self.assertIn("_blog/kit-post/kit.zip: git ignores this file", found)
+        self.assertIn("git check-ignore -v _blog/kit-post/kit.zip", found)
+
+    def test_an_ignored_file_git_already_tracks_is_fine(self):
+        self.write("kit-post", post(body="[Download the kit](kit.zip)"))
+        self.asset("kit-post", "kit.zip", b"PK")
+        self.commit()
+        (self.root / ".git" / "info" / "exclude").write_text("*.zip\n")
+        build(self.root)
+
+    def test_an_ignored_file_in_a_draft_does_not_stop_a_preview(self):
+        (self.root / ".git" / "info" / "exclude").write_text("*.zip\n")
+        self.write("wip", post(body="[Download the kit](kit.zip)", extra="draft: true\n"))
+        self.asset("wip", "kit.zip", b"PK")
+        build(self.root)
+        self.assertIn("blog/wip/kit.zip", build(self.root, drafts=True).files)
+
+    def test_a_decomposed_name_git_commits_composed_is_fine(self):
+        self.write("chai", post(body=f"![A cup]({NFC_NAME})"))
+        folder = self.root / "_blog" / "chai"
+        folder.mkdir()
+        (folder / NFD_NAME).write_bytes(png(40, 30))
+        self.assertIn(f"blog/chai/{NFC_NAME}", build(self.root).files)
+
+
 if __name__ == "__main__":
     unittest.main()

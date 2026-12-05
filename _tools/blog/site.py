@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import os
 import re
+import shlex
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -54,25 +55,40 @@ def exact_file(root: Path, rel: str) -> bool:
     return folder.is_file()
 
 
+def git_names(root: Path, *args: str) -> Optional[Set[str]]:
+    """The paths `git ls-files` lists at root with these options; None without git or outside a repository."""
+    try:
+        done = subprocess.run(["git", "ls-files", "-z", *args], cwd=root, capture_output=True)
+    except OSError:
+        return None
+    if done.returncode != 0:
+        return None
+    return {name for name in done.stdout.decode("utf-8", "surrogateescape").split("\0") if name}
+
+
 class _Published:
     """Which files outside blog/ will be on the live site: those git would commit (tracked, or new and not
     ignored), in their exact case. Outside a git repository, every publishable file on disk counts."""
 
     def __init__(self, root: Path):
         self.root = root
-        self.git: Optional[Set[str]] = None
-        try:
-            done = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-                                  cwd=root, capture_output=True)
-        except OSError:
-            return
-        if done.returncode == 0:
-            self.git = {name for name in done.stdout.decode("utf-8", "surrogateescape").split("\0") if name}
+        self.git = git_names(root, "--cached", "--others", "--exclude-standard")
+        if self.git is not None:
+            self.composed = {nfc(name) for name in self.git}
+            self.folded = {name.lower() for name in self.composed}
 
     def __call__(self, rel: str) -> bool:
         if self.git is not None:
             return rel in self.git and (self.root / rel).is_file()
         return exact_file(self.root, rel)
+
+    def ignores(self, rel: str) -> bool:
+        """True when git would never commit the file at rel: it is ignored, and not tracked. (A file git tracks
+        under another case is not ignored.)"""
+        if self.git is None:
+            return False
+        rel = nfc(rel)
+        return rel not in self.composed and rel.lower() not in self.folded
 
 
 def _target(site_path: str, files: Dict[str, bytes], published) -> Optional[str]:
@@ -139,6 +155,7 @@ def build(root: Path, drafts: bool = False) -> Outputs:
     files: Dict[str, bytes] = {}
     problems: List[str] = []
 
+    published = _Published(root)
     sources: Dict[str, str] = {}
     for post in posts:
         for asset in post.assets:
@@ -148,6 +165,10 @@ def build(root: Path, drafts: bool = False) -> Outputs:
                 continue
             if not publishable(asset):
                 problems.append(f"{source}: GitHub Pages will not publish a name starting with _ . # or ~; rename it")
+                continue
+            if not post.draft and published.ignores(source):  # a draft is only ever previewed
+                problems.append(f"{source}: git ignores this file, so it would not be published; "
+                                f"git check-ignore -v {shlex.quote(source)} names the rule")
                 continue
             output = f"{config.OUTPUT_DIR}/{post.slug}/{asset}"
             files[output] = (root / source).read_bytes()
@@ -168,8 +189,6 @@ def build(root: Path, drafts: bool = False) -> Outputs:
     for group in case_clashes(files):
         problems.append(" and ".join(sources.get(path, path) for path in group) +
                         ": the names differ only in case, and a Mac keeps them as one file; rename one")
-
-    published = _Published(root)
 
     def wrong(post: Post, url: str) -> Optional[str]:
         """What is wrong with a link or image's target, or None when it will be on the live site."""

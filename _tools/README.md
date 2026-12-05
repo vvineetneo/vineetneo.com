@@ -35,8 +35,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    Every picture needs its alt text. Site-wide pictures can be linked from `/img/`. Name files without a leading
    `_`, `.`, `#` or `~` (cameras write `_DSC0042.JPG`: rename it), since GitHub Pages won't publish those, and write
    names in their exact case: the live site is case-sensitive even though a Mac is not. No file in the folder may be
-   called `index.html`, in any case: that is the post's own page. Copy a picture in, never
-   link it (`ln -s`): git commits only the link, so the build refuses one.
+   called `index.html`, in any case: that is the post's own page. Copy a picture in, never link it (`ln -s`): git
+   commits only the link, so the build refuses one.
 
 3. Build and look:
 
@@ -50,7 +50,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 
 4. Commit and push: `_blog/`, `blog/`, `index.html`, `404.html`, `sitemap.xml`, `robots.txt`, and any new picture
    in `img/`. (The first post changes `404.html` and `index.html` too: both get the nav.)
-   The build only accepts links to files git will commit, so nothing in the git-ignored `archive/` folder.
+   The build only accepts links to files git will commit, so nothing in the git-ignored `archive/` folder, and a
+   file in a post's folder that git ignores stops the build (`git check-ignore -v <file>` names the rule).
 
 5. In Google Search Console, ask Google to index the post's address.
 
