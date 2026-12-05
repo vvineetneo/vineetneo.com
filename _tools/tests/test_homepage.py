@@ -1,5 +1,6 @@
 """The homepage, which is written by hand: its pictures (every file is there, every <img> carries its size, the load
-hints stay where they belong), the drone that stands in for the pointer, and the size of its small targets."""
+hints stay where they belong), the drone that stands in for the pointer, the size of its small targets and its
+landmarks."""
 
 import re
 import sys
@@ -204,6 +205,38 @@ class Targets(unittest.TestCase):
         caption = rule("figcaption")
         self.assertEqual((caption["font-size"], caption["line-height"]), ("11px", "1.5"))
         self.assertGreaterEqual(int(caption["margin-top"].rstrip("px")), 6)
+
+
+class Landmarks(unittest.TestCase):
+    def test_main_holds_the_content(self):
+        """Screen readers jump to the content by its landmark. <main> sits inside #page, so the layout is the same, and
+        holds every paragraph and picture; the name and the build's nav stay above it (test_repo checks the nav)."""
+        class Main(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.depth, self.mains, self.outside, self.parents = 0, 0, [], []
+
+            def handle_starttag(self, tag, attrs):
+                if tag == "main":
+                    self.mains += 1
+                    self.parents.append(self.page)
+                if tag == "div" and dict(attrs).get("id") == "page":
+                    self.page = True
+                if tag == "main" or self.depth:
+                    self.depth += tag not in ("img", "source", "br", "hr")
+                elif tag in ("p", "img", "figure"):
+                    self.outside.append(tag)
+
+            def handle_endtag(self, tag):
+                if self.depth and tag not in ("img", "source", "br", "hr"):
+                    self.depth -= 1
+
+        parser = Main()
+        parser.page = False
+        parser.feed(source())
+        self.assertEqual(parser.mains, 1)
+        self.assertEqual(parser.parents, [True], "<main> is not inside #page")
+        self.assertEqual(parser.outside, [], "paragraphs or pictures outside <main>")
 
 
 if __name__ == "__main__":

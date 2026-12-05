@@ -37,6 +37,13 @@ class Repository(unittest.TestCase):
         for marker in (NAV_CSS_START, NAV_CSS_END, NAV_START, NAV_END):
             self.assertEqual(page.count(marker), 1, marker)
 
+    def test_homepage_nav_regions_sit_outside_main(self):
+        """The nav is a landmark of its own: the build fills its regions above <main>, never inside it."""
+        page = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertEqual((page.count("<main>"), page.count("</main>")), (1, 1))
+        for marker in (NAV_CSS_START, NAV_CSS_END, NAV_START, NAV_END):
+            self.assertLess(page.index(marker), page.index("<main>"), marker)
+
     def test_nothing_private_sits_where_jekyll_publishes(self):
         """GitHub Pages publishes everything except paths with a part starting with _ or ."""
         published = [f for f in repo_files() if not any(p.startswith(("_", ".")) for p in Path(f).parts)]
