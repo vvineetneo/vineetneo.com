@@ -87,8 +87,9 @@ entirely: anything put there by hand is removed.
 ## The homepage's pictures
 
 `index.html` and its pictures in `img/` are hand-made, not built. A picture that only ever shows small (the second
-grid row) is saved at 384 pixels wide: twice its 168px cell, and enough for the widest phones. One that opens big when
-clicked keeps its full size, since the enlarged view shows every pixel.
+grid row) is saved at 384 pixels wide: more than twice its 168px cell (336), and enough for 3x phones up to 430px wide,
+whose 127px cell needs 382 pixels. One that opens big when clicked keeps its full size, since the enlarged view shows
+every pixel.
 
 The large photos and the tweets also have a `.webp` copy beside them, served through `<picture>` with the JPEG or PNG
 as the fallback. The photos' copies are made with `cwebp -q 82 -m 6 -sharp_yuv -metadata none` (`brew install webp`;
