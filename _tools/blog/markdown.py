@@ -319,6 +319,9 @@ class _Renderer:
                     i += 1
                 if i >= len(lines):
                     raise MarkdownError(number, "this comment never closes: add --> after it")
+                if MORE.match(lines[i][1]):
+                    raise MarkdownError(lines[i][0], "this <!--more--> is inside a comment: close the comment "
+                                                     "above it with --> first")
                 continue
             if comment and last.group(0).startswith("<!--") and last.end() == len(joined.rstrip()):
                 break

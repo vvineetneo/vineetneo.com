@@ -183,6 +183,14 @@ class ReviewFixes(unittest.TestCase):
         with self.assertRaises(MarkdownError):
             render("<div>\n<!--more-->\n</div>")
 
+    def test_more_inside_an_open_comment_is_refused(self):
+        """A browser closes the comment at the marker's -->, but the marker is not written: the comment would run on."""
+        for text in ("<!--\nold\n<!--more-->\n\nText.", "Intro.\n\n<div><!-- old\n\n<!--more-->\n\nText."):
+            with self.subTest(text=text):
+                with self.assertRaises(MarkdownError) as caught:
+                    render(text)
+                self.assertIn("inside a comment", caught.exception.message)
+
     def test_fence_with_any_info_string(self):
         self.assertEqual(html("```c#\nvar a = 1;\n```\n\nProse.\n\n```js title=app.js\nlet b;\n```"),
                          '<pre tabindex="0"><code class="language-c#">var a = 1;</code></pre>\n<p>Prose.</p>\n'
