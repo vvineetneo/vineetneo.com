@@ -3,29 +3,85 @@
 from __future__ import annotations
 
 import argparse
+import os
+import shlex
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import Collection, Dict, List, Optional, Tuple
 
 from . import config
 from .posts import IGNORED_FILES, BuildError
-from .site import build, exact_file, owned_files
+from .site import build, case_renames, exact_file, first_link, owned_files
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def _remove_empty_dirs(folder: Path) -> None:
-    """Remove folders under (and including) folder that hold nothing, or only Finder and Windows clutter."""
-    if not folder.is_dir():
+    """Remove folders under (and including) folder that hold nothing, or only Finder and Windows clutter. A linked
+    folder is never entered."""
+    if folder.is_symlink() or not folder.is_dir():
         return
-    for path in sorted([*folder.rglob("*"), folder], key=lambda p: len(p.parts), reverse=True):
-        if not path.is_dir():
-            continue
+    for here, _, _ in os.walk(folder, topdown=False):
+        path = Path(here)
         children = list(path.iterdir())
-        if all(child.is_file() and child.name in IGNORED_FILES for child in children):
+        if all(child.name in IGNORED_FILES and child.is_file() and not child.is_symlink() for child in children):
             for child in children:
                 child.unlink()
             path.rmdir()
+
+
+def _changed(root: Path, files: Dict[str, bytes], links: Collection[str]) -> List[str]:
+    """The built files whose copy on disk is missing, differs, or sits at or under a symbolic link."""
+    def linked(path: str) -> bool:
+        return any(path == link or path.startswith(link + "/") for link in links)
+    return sorted(path for path, data in files.items()
+                  if linked(path) or not exact_file(root, path) or (root / path).read_bytes() != data)
+
+
+def _moves_back(renames: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+    """The renames that give each file git's case again, a folder before what is in it, each said once."""
+    moves: List[Tuple[str, str]] = []
+    for old, new in renames:
+        old_parts, new_parts = old.split("/"), new.split("/")
+        for number, (was, now) in enumerate(zip(old_parts, new_parts)):
+            move = ("/".join(old_parts[:number] + [now]), "/".join(old_parts[:number + 1]))
+            if was != now and move not in moves:
+                moves.append(move)
+    return moves
+
+
+def _report_case(renames: List[Tuple[str, str]], err, built: Optional[Collection[str]]) -> bool:
+    """Say how to make git and the disk agree on each name's case. True when there was anything to say.
+
+    `built` is the files this build writes, or None when it stopped. In blog/ and _blog/ the build decides: the
+    disk's name is the one to commit when the build wrote that file or read it (a name it refused is among its own
+    problems, said above). When it stopped, those wait for a build that runs. Elsewhere either name may be the
+    one meant, so both ways are offered."""
+    ours: List[Tuple[str, str]] = []
+    others: List[Tuple[str, str]] = []
+    for old, new in renames:
+        if new.startswith(config.OUTPUT_DIR + "/"):
+            if built is not None and new in built:
+                ours.append((old, new))
+        elif new.startswith(config.SOURCE_DIR + "/"):
+            if built is not None:  # a build that ran accepted every file in _blog/ under its name on disk
+                ours.append((old, new))
+        else:
+            others.append((old, new))
+    if ours:
+        print("git still has these files in their old case (on a Mac it misses a rename that changes only case), so "
+              "the live site, which is case-sensitive, would not find them. Run, then commit:", file=err)
+        for old, new in ours:
+            print(f"  git mv -- {shlex.quote(old)} {shlex.quote(new)}", file=err)
+    if others:
+        print("git and the disk spell these names in a different case (on a Mac git misses a rename that changes "
+              "only case), and the live site has git's. Either give them git's case again:", file=err)
+        for now, was in _moves_back(others):
+            print(f"  mv -- {shlex.quote(now)} {shlex.quote(was)}", file=err)
+        print("or keep the new case: make every page that links them use it, then run, and commit:", file=err)
+        for old, new in others:
+            print(f"  git mv -- {shlex.quote(old)} {shlex.quote(new)}", file=err)
+    return bool(ours or others)
 
 
 def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None, err=None) -> int:
@@ -43,11 +99,14 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
         print("The build stopped; nothing was written:", file=err)
         for problem in error.problems:
             print("  " + problem, file=err)
+        _report_case(case_renames(root), err, None)  # a name outside blog/ is often why a link points at nothing
         return 1
 
-    stale = sorted(owned_files(root) - set(result.files))
-    changed = sorted(path for path, data in result.files.items()
-                     if not exact_file(root, path) or (root / path).read_bytes() != data)
+    owned = owned_files(root)
+    # A link where the build writes is removed, never written through: git would commit the link, not the file.
+    links = {link for link in (first_link(root, path) for path in owned | set(result.files)) if link}
+    stale = sorted((owned - set(result.files)) | links)
+    changed = _changed(root, result.files, links)
 
     if args.check:
         if changed or stale:
@@ -55,7 +114,9 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
             for path in changed:
                 print("  would write " + path, file=err)
             for path in stale:
-                print("  would remove " + path, file=err)
+                print(("  would remove the link " if path in links else "  would remove ") + path, file=err)
+        renamed = _report_case(case_renames(root), err, result.files)
+        if changed or stale or renamed:
             return 1
         print(f"Up to date ({len(result.posts)} posts).", file=out)
         return 0
@@ -65,8 +126,7 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
     for path in stale:
         (root / path).unlink()
     _remove_empty_dirs(root / config.OUTPUT_DIR)
-    changed = sorted(path for path, data in result.files.items()
-                     if not exact_file(root, path) or (root / path).read_bytes() != data)
+    changed = _changed(root, result.files, ())
     for path in changed:
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -88,4 +148,6 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
         print("This build has drafts in it: do not commit it. Run python3 _tools/build.py before committing.", file=out)
     for post in result.posts:
         print(f"  {post.path}  teaser: {config.TEASER_DIR}/{post.slug}-substack.html", file=out)
+    if _report_case(case_renames(root), err, result.files):  # after writing: the build may have changed a case
+        return 1
     return 0

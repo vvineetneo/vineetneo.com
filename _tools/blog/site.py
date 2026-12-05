@@ -6,15 +6,16 @@ from __future__ import annotations
 import html
 import os
 import re
+import shlex
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import unquote, urljoin, urlsplit
 
 from . import config, pages
 from .images import image_size
-from .posts import IGNORED_FILES, BuildError, Post, load_posts
+from .posts import IGNORED_FILES, BuildError, Post, load_posts, nfc
 
 SKIP_SCHEMES = re.compile(r"^([a-z][a-z0-9+.-]*:|//)", re.I)
 OUR_IMG = re.compile(r'<img src="([^"]*)" alt="([^"]*)">')
@@ -41,16 +42,28 @@ def publishable(rel: str) -> bool:
 
 
 def exact_file(root: Path, rel: str) -> bool:
-    """True when rel names a file with every part in its exact case (a Mac's disk ignores case; GitHub does not)."""
+    """True when rel names a file with every part in its exact case (a Mac's disk ignores case; GitHub does not).
+    Names are compared composed, as git commits them: the disk may keep an accented name decomposed."""
     folder = root
     for part in PurePosixPath(rel).parts:
         try:
-            if part not in os.listdir(folder):
+            if nfc(part) not in {nfc(name) for name in os.listdir(folder)}:
                 return False
         except OSError:
             return False
         folder = folder / part
     return folder.is_file()
+
+
+def git_names(root: Path, *args: str) -> Optional[Set[str]]:
+    """The paths `git ls-files` lists at root with these options; None without git or outside a repository."""
+    try:
+        done = subprocess.run(["git", "ls-files", "-z", *args], cwd=root, capture_output=True)
+    except OSError:
+        return None
+    if done.returncode != 0:
+        return None
+    return {name for name in done.stdout.decode("utf-8", "surrogateescape").split("\0") if name}
 
 
 class _Published:
@@ -59,22 +72,27 @@ class _Published:
 
     def __init__(self, root: Path):
         self.root = root
-        self.git: Optional[Set[str]] = None
-        try:
-            done = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-                                  cwd=root, capture_output=True)
-        except OSError:
-            return
-        if done.returncode == 0:
-            self.git = {name for name in done.stdout.decode("utf-8", "surrogateescape").split("\0") if name}
+        self.git = git_names(root, "--cached", "--others", "--exclude-standard")
+        if self.git is not None:
+            self.composed = {nfc(name) for name in self.git}
+            self.folded = {name.lower() for name in self.composed}
 
     def __call__(self, rel: str) -> bool:
         if self.git is not None:
             return rel in self.git and (self.root / rel).is_file()
         return exact_file(self.root, rel)
 
+    def ignores(self, rel: str) -> bool:
+        """True when git would never commit the file at rel: it is ignored, and not tracked. (A file git tracks
+        under another case is not ignored: the CLI says how to rename it in git.)"""
+        if self.git is None:
+            return False
+        rel = nfc(rel)
+        return rel not in self.composed and rel.lower() not in self.folded
 
-def _target_exists(site_path: str, files: Dict[str, bytes], published) -> bool:
+
+def _target(site_path: str, files: Dict[str, bytes], published) -> Optional[str]:
+    """The file a site path reaches: one this build writes, or one git will publish. None when there is none."""
     rel = site_path.lstrip("/")
     if not rel:
         candidates = ["index.html"]
@@ -88,12 +106,23 @@ def _target_exists(site_path: str, files: Dict[str, bytes], published) -> bool:
         if not publishable(candidate):
             continue
         if candidate in files:
-            return True
+            return candidate
         if (candidate.lower() + "/").startswith(owned):
             continue  # blog/ on disk may be stale; only this build's output counts
         if published(candidate):
-            return True
-    return False
+            return candidate
+    return None
+
+
+def first_link(root: Path, rel: str) -> Optional[str]:
+    """The first part of rel, from the root down, that is a symbolic link (as a path from the root), or None."""
+    path = Path(root)
+    parts = PurePosixPath(rel).parts
+    for number, part in enumerate(parts, start=1):
+        path = path / part
+        if path.is_symlink():
+            return "/".join(parts[:number])
+    return None
 
 
 def _local_file(post: Post, root: Path, src: str) -> Optional[Path]:
@@ -126,16 +155,30 @@ def build(root: Path, drafts: bool = False) -> Outputs:
     files: Dict[str, bytes] = {}
     problems: List[str] = []
 
+    published = _Published(root)
+    sources: Dict[str, str] = {}
     for post in posts:
+        pages_named = set()
         for asset in post.assets:
-            if asset == "index.html":
-                problems.append(f"{config.SOURCE_DIR}/{post.slug}/index.html: that name is the post's own page")
+            source = f"{config.SOURCE_DIR}/{post.slug}/{asset}"
+            first = PurePosixPath(asset).parts[0]
+            # A file or a folder named index.html, in any case: a Mac keeps Index.html and index.html as one name,
+            # and the post's page could not be written beside a folder of its name.
+            if first.lower() == "index.html":
+                if first not in pages_named:
+                    pages_named.add(first)
+                    problems.append(f"{config.SOURCE_DIR}/{post.slug}/{first}: that name is the post's own page")
                 continue
             if not publishable(asset):
-                problems.append(f"{config.SOURCE_DIR}/{post.slug}/{asset}: GitHub Pages will not publish a name "
-                                f"starting with _ . # or ~; rename it")
+                problems.append(f"{source}: GitHub Pages will not publish a name starting with _ . # or ~; rename it")
                 continue
-            files[f"{config.OUTPUT_DIR}/{post.slug}/{asset}"] = (root / config.SOURCE_DIR / post.slug / asset).read_bytes()
+            if not post.draft and published.ignores(source):  # a draft is only ever previewed
+                problems.append(f"{source}: git ignores this file, so it would not be published; "
+                                f"git check-ignore -v {shlex.quote(source)} names the rule")
+                continue
+            output = f"{config.OUTPUT_DIR}/{post.slug}/{asset}"
+            files[output] = (root / source).read_bytes()
+            sources[output] = source
 
     bodies: Dict[str, str] = {}
     for post in posts:
@@ -149,19 +192,36 @@ def build(root: Path, drafts: bool = False) -> Outputs:
         files[f"{config.OUTPUT_DIR}/{post.slug}/index.html"] = pages.post_page(
             post, bodies[post.slug], image_size(share) if share else None).encode()
 
-    published = _Published(root)
+    for group in case_clashes(files):
+        problems.append(" and ".join(sources.get(path, path) for path in group) +
+                        ": the names differ only in case, and a Mac keeps them as one file; rename one")
+
+    def wrong(post: Post, url: str) -> Optional[str]:
+        """What is wrong with a link or image's target, or None when it will be on the live site."""
+        site_path = _site_path(post, url)
+        if site_path is None:
+            return None
+        target = _target(site_path, files, published)
+        if target is None:
+            return "points at nothing on the site"
+        link = None if target in files else first_link(root, target)
+        if link:
+            return (f"is a symbolic link; git commits the link, not the file, so the live site would not have it: "
+                    f"put the file itself at {link}")
+        return None
+
     for post in posts:
         name = post.source.name
         refs: List[Tuple[str, int, str]] = [(u, n, "link") for u, n in post.rendered.links]
         refs += [(u, n, "image") for u, n in post.rendered.images]
         for url, line, kind in refs:
-            site_path = _site_path(post, url)
-            if site_path is not None and not _target_exists(site_path, files, published):
-                problems.append(f"{name}: line {post.body_line + line - 1}: the {kind} {url} points at nothing on the site")
+            problem = wrong(post, url)
+            if problem:
+                problems.append(f"{name}: line {post.body_line + line - 1}: the {kind} {url} {problem}")
         if post.image:
-            site_path = _site_path(post, post.image)
-            if site_path is not None and not _target_exists(site_path, files, published):
-                problems.append(f"{name}: image: {post.image} points at nothing on the site")
+            problem = wrong(post, post.image)
+            if problem:
+                problems.append(f"{name}: image: {post.image} {problem}")
 
     if problems:
         raise BuildError(problems)
@@ -180,9 +240,65 @@ def build(root: Path, drafts: bool = False) -> Outputs:
     return Outputs(files=files, teasers=teasers, posts=posts)
 
 
+def case_clashes(paths: Iterable[str]) -> List[List[str]]:
+    """Groups of paths that differ only in case: two files on the live site, one on a Mac's disk."""
+    groups: Dict[str, List[str]] = {}
+    for path in paths:
+        groups.setdefault(nfc(path).lower(), []).append(path)
+    return sorted(sorted(group) for group in groups.values() if len(group) > 1)
+
+
+def case_renames(root: Path) -> List[Tuple[str, str]]:
+    """(git's name, the name on disk) for each file git tracks under a name whose case differs from the file's.
+    git on a Mac (core.ignorecase) does not see a rename that changes only case, so a commit keeps the old name,
+    and the live site, which is case-sensitive, would not find the new one."""
+    tracked = git_names(root, "--cached")
+    if not tracked:
+        return []
+    listings: Dict[Path, Tuple[Set[str], Dict[str, str]]] = {}
+    renames = []
+    for name in sorted(tracked):
+        on_disk = _name_on_disk(Path(root), name, listings)
+        if on_disk is not None and on_disk != nfc(name):
+            renames.append((name, on_disk))
+    return renames
+
+
+def _name_on_disk(root: Path, rel: str, listings) -> Optional[str]:
+    """rel as the disk spells it, composed: each part matched exactly, or else ignoring case. None when there is
+    no such file."""
+    folder = root
+    found = []
+    for part in PurePosixPath(rel).parts:
+        if folder not in listings:
+            try:
+                names = [nfc(name) for name in os.listdir(folder)]
+            except OSError:
+                return None
+            listings[folder] = (set(names), {name.lower(): name for name in names})
+        exact, folded = listings[folder]
+        part = nfc(part)
+        actual = part if part in exact else folded.get(part.lower())
+        if actual is None:
+            return None
+        found.append(actual)
+        folder = folder / actual
+    return "/".join(found) if folder.is_file() else None
+
+
 def owned_files(root: Path) -> Set[str]:
-    """Files on disk the build owns and may remove: everything under blog/."""
+    """Files on disk the build owns and may remove: everything under blog/, and every symbolic link there (a link
+    is listed, never followed, so the build removes it rather than writing through it)."""
     folder = Path(root) / config.OUTPUT_DIR
+    if folder.is_symlink():
+        return {config.OUTPUT_DIR}
     if not folder.is_dir():
         return set()
-    return {p.relative_to(root).as_posix() for p in folder.rglob("*") if p.is_file() and p.name not in IGNORED_FILES}
+    found = set()
+    for here, dirs, names in os.walk(folder):  # never enters a linked folder
+        base = Path(here)
+        for name in dirs + names:
+            path = base / name
+            if path.is_symlink() or (name in names and name not in IGNORED_FILES and path.is_file()):
+                found.add(nfc(path.relative_to(root).as_posix()))
+    return found

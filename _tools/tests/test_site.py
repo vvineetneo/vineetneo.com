@@ -1,8 +1,10 @@
 import html
 import io
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,7 +17,7 @@ from blog import config  # noqa: E402
 from blog.cli import main  # noqa: E402
 from blog.pages import ICON_LINKS  # noqa: E402
 from blog.posts import BuildError  # noqa: E402
-from blog.site import build  # noqa: E402
+from blog.site import build, case_clashes  # noqa: E402
 from test_images import png  # noqa: E402
 
 try:
@@ -519,6 +521,406 @@ class ReviewFixes(Site):
         code, out, err = self.run_cli()
         self.assertEqual(code, 0, err)
         self.assertEqual(sorted(p.name for p in (self.root / "blog" / "jars").iterdir()), ["index.html", "jars.png"])
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+
+NFC_NAME = "caf\u00e9.png"  # as typed, and as git on a Mac commits it
+NFD_NAME = "cafe\u0301.png"  # as Finder and other Mac apps often save it
+
+
+class FileNames(Site):
+    """Accented names: a Mac's disk often keeps them decomposed, git commits them composed, and the live site
+    matches a path byte for byte."""
+
+    def decomposed(self, folder, data):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / NFD_NAME).write_bytes(data)
+        if NFD_NAME not in os.listdir(folder):
+            self.skipTest("this disk composes names itself")
+
+    def test_decomposed_picture_with_a_typed_link(self):
+        self.write("chai", post(body=f"![A cup]({NFC_NAME})"))
+        self.decomposed(self.root / "_blog" / "chai", png(40, 30))
+        files = build(self.root).files
+        self.assertIn(f"blog/chai/{NFC_NAME}", files)
+        self.assertIn(f'<img src="{NFC_NAME}" alt="A cup" width="40" height="30">'.encode(),
+                      files["blog/chai/index.html"])
+
+    def test_decomposed_link_is_written_composed(self):
+        self.write("chai", post(body=f"![A cup]({NFD_NAME})"))
+        self.decomposed(self.root / "_blog" / "chai", png(40, 30))
+        page = build(self.root).files["blog/chai/index.html"]
+        self.assertIn(f'src="{NFC_NAME}"'.encode(), page)
+        self.assertNotIn(NFD_NAME.encode(), page)
+
+    def test_decomposed_site_picture(self):
+        self.write("chai", post(body=f"![A cup](/img/{NFC_NAME})"))
+        self.decomposed(self.root / "img", png(40, 30))
+        self.assertIn(b'width="40" height="30"', build(self.root).files["blog/chai/index.html"])
+
+    def test_a_decomposed_output_on_disk_is_up_to_date(self):
+        self.write("chai", post(body=f"![A cup]({NFC_NAME})"))
+        self.decomposed(self.root / "_blog" / "chai", png(40, 30))
+        self.assertEqual(self.run_cli()[0], 0)
+        out = self.root / "blog" / "chai"
+        (out / NFC_NAME).unlink()
+        self.decomposed(out, png(40, 30))
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 0, err)
+        code, text, _ = self.run_cli()
+        self.assertIn("0 files written, 0 removed", text)
+
+    def test_a_post_saved_as_md_in_capitals_is_not_unpublished(self):
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        (self.root / "_blog" / "older.md").rename(self.root / "_blog" / "older.MD")
+        for args in ((), ("--check",)):
+            code, _, err = self.run_cli(*args)
+            self.assertEqual(code, 1)
+            self.assertIn("_blog/older.MD: name it older.md", err)
+        self.assertTrue((self.root / "blog" / "older" / "index.html").is_file())
+        self.assertIn(b"/blog/older/", (self.root / "sitemap.xml").read_bytes())
+
+
+class OutputNames(Site):
+    """Two outputs whose names differ only in case are one file on a Mac and two on the live site."""
+
+    def test_a_post_file_named_index_html_in_any_case(self):
+        for name in ("index.html", "Index.html", "INDEX.HTML"):
+            with self.subTest(name=name):
+                self.write("exhibit", post(body=f"[the table]({name})"))
+                shutil.rmtree(self.root / "_blog" / "exhibit", ignore_errors=True)
+                self.asset("exhibit", name, b"<!doctype html><p>exhibit</p>")
+                self.assertIn(f"_blog/exhibit/{name}: that name is the post's own page", self.problems())
+
+    def test_a_folder_named_index_html_in_any_case(self):
+        for name in ("index.html", "Index.html"):
+            with self.subTest(name=name):
+                self.write("exhibit", post(body=f"![a table]({name}/x.png)"))
+                shutil.rmtree(self.root / "_blog" / "exhibit", ignore_errors=True)
+                (self.root / "_blog" / "exhibit" / name).mkdir(parents=True)
+                (self.root / "_blog" / "exhibit" / name / "x.png").write_bytes(png(10, 10))
+                (self.root / "_blog" / "exhibit" / name / "y.png").write_bytes(png(10, 10))
+                found = self.problems()
+                self.assertEqual(found.count("that name is the post's own page"), 1, found)
+                self.assertIn(f"_blog/exhibit/{name}: that name is the post's own page", found)
+                code, _, err = self.run_cli()
+                self.assertEqual(code, 1, err)
+                self.assertFalse((self.root / "blog").exists())
+
+    def test_the_build_writes_nothing_and_check_fails_for_it(self):
+        self.write("exhibit", post(body="[the table](Index.html)"))
+        self.asset("exhibit", "Index.html", b"<!doctype html><p>exhibit</p>")
+        self.assertEqual(self.run_cli()[0], 1)
+        self.assertFalse((self.root / "blog").exists())
+        self.assertEqual(self.run_cli("--check")[0], 1)
+
+    def test_names_that_differ_only_in_case(self):
+        self.assertEqual(case_clashes(["blog/a/x.png", "blog/a/X.png", "blog/b/x.png", "blog/a/sub/Y.png",
+                                       "blog/a/Sub/y.png"]),
+                         [["blog/a/Sub/y.png", "blog/a/sub/Y.png"], ["blog/a/X.png", "blog/a/x.png"]])
+        self.assertEqual(case_clashes(["blog/a/x.png", "blog/b/x.png"]), [])
+
+
+class SymbolicLinks(Site):
+    """git commits a link, not the file it points at, so the build never follows one: it refuses a linked source
+    and removes a link where it writes."""
+
+    def outside(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        return Path(folder.name)
+
+    def built(self):
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        return self.root / "blog"
+
+    def test_an_output_that_is_a_link_is_replaced_never_written_through(self):
+        notes = self.outside() / "notes.txt"
+        notes.write_text("my own notes")
+        feed = self.built() / "feed.xml"
+        feed.unlink()
+        feed.symlink_to(notes)
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("would remove the link blog/feed.xml", err)
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertEqual(notes.read_text(), "my own notes")
+        self.assertFalse(feed.is_symlink())
+        self.assertIn(b"<rss", feed.read_bytes())
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_a_link_to_a_copy_of_the_right_bytes_still_fails_the_check(self):
+        feed = self.built() / "feed.xml"
+        copy = self.outside() / "feed.xml"
+        copy.write_bytes(feed.read_bytes())
+        feed.unlink()
+        feed.symlink_to(copy)
+        self.assertEqual(self.run_cli("--check")[0], 1)
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertFalse(feed.is_symlink())
+
+    def test_a_linked_folder_in_blog_is_removed_and_what_it_points_at_kept(self):
+        outside = self.outside()
+        (outside / ".DS_Store").write_bytes(b"x")
+        blog = self.built()
+        (blog / "extra").symlink_to(outside)
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("would remove the link blog/extra", err)
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertFalse(os.path.lexists(blog / "extra"))
+        self.assertTrue((outside / ".DS_Store").exists())
+
+    def test_a_linked_post_folder_is_written_as_a_folder(self):
+        outside = self.outside()
+        blog = self.built()
+        shutil.rmtree(blog / "older")
+        (blog / "older").symlink_to(outside)
+        self.assertEqual(self.run_cli("--check")[0], 1)
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertFalse((blog / "older").is_symlink())
+        self.assertTrue((blog / "older" / "index.html").is_file())
+        self.assertEqual(list(outside.iterdir()), [])
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_blog_itself_a_link(self):
+        outside = self.outside()
+        blog = self.built()
+        shutil.copytree(blog, outside / "blog")
+        shutil.rmtree(blog)
+        blog.symlink_to(outside / "blog")
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("would remove the link blog\n", err)
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertFalse(blog.is_symlink())
+        self.assertTrue((blog / "index.html").is_file())
+        self.assertTrue((outside / "blog" / "index.html").is_file())
+
+    def test_a_built_file_at_the_root_that_is_a_link(self):
+        notes = self.outside() / "notes.txt"
+        notes.write_text("my own notes")
+        self.built()
+        sitemap = self.root / "sitemap.xml"
+        sitemap.unlink()
+        sitemap.symlink_to(notes)
+        self.assertEqual(self.run_cli("--check")[0], 1)
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertEqual(notes.read_text(), "my own notes")
+        self.assertFalse(sitemap.is_symlink())
+
+    def test_a_site_picture_that_is_a_link_is_refused(self):
+        outside = self.outside()
+        (outside / "holiday.jpg").write_bytes(png(48, 60))
+        (self.root / "img" / "holiday.jpg").symlink_to(outside / "holiday.jpg")
+        self.write("hol", post(body="![Beach](/img/holiday.jpg)", extra="image: /img/holiday.jpg\n"))
+        found = self.problems()
+        self.assertIn("hol.md: line 8: the image /img/holiday.jpg is a symbolic link", found)
+        self.assertIn("hol.md: image: /img/holiday.jpg is a symbolic link", found)
+
+    def test_a_link_to_a_picture_in_the_repository_is_refused_too(self):
+        (self.root / "img" / "alias.png").symlink_to("kid.png")
+        self.write("a", post(body="![k](/img/alias.png)"))
+        self.assertIn("the image /img/alias.png is a symbolic link", self.problems())
+
+    def test_a_picture_in_a_linked_folder_is_refused(self):
+        outside = self.outside()
+        (outside / "a.png").write_bytes(png(10, 10))
+        (self.root / "img" / "trip").symlink_to(outside)
+        self.write("a", post(body="[a picture](/img/trip/a.png)"))
+        self.assertIn("the link /img/trip/a.png is a symbolic link", self.problems())
+
+    def test_a_linked_site_picture_is_refused_in_a_git_repository(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, capture_output=True)
+        outside = self.outside()
+        (outside / "holiday.jpg").write_bytes(png(48, 60))
+        (self.root / "img" / "holiday.jpg").symlink_to(outside / "holiday.jpg")
+        self.write("hol", post(body="![Beach](/img/holiday.jpg)"))
+        self.assertIn("is a symbolic link", self.problems())
+
+
+class WhatGitCommits(Site):
+    """The live site is what git commits, in git's spelling, so the build checks a post's files against git."""
+
+    def setUp(self):
+        super().setUp()
+        self.git("init", "-q")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                               "-c", "commit.gpgsign=false", *args],
+                              cwd=self.root, check=True, capture_output=True, text=True).stdout
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", "A commit")
+
+    def tracked(self):
+        return set(self.git("ls-files", "-z").split("\0")) - {""}
+
+    def case_insensitive(self):
+        if not (self.root / "IMG" / "KID.PNG").exists():
+            self.skipTest("this disk is case-sensitive")
+
+    def run_printed(self, err):
+        """Run the git commands the build printed, as the writer would paste them."""
+        commands = [line.strip() for line in err.splitlines() if line.strip().startswith("git mv")]
+        self.assertTrue(commands, err)
+        for command in commands:
+            subprocess.run(command, shell=True, cwd=self.root, check=True, capture_output=True)
+
+    def test_a_post_file_git_ignores_is_refused(self):
+        (self.root / ".git" / "info" / "exclude").write_text("*.zip\n")
+        self.write("kit-post", post(body="[Download the kit](kit.zip)"))
+        self.asset("kit-post", "kit.zip", b"PK")
+        found = self.problems()
+        self.assertIn("_blog/kit-post/kit.zip: git ignores this file", found)
+        self.assertIn("git check-ignore -v _blog/kit-post/kit.zip", found)
+
+    def test_an_ignored_file_git_already_tracks_is_fine(self):
+        self.write("kit-post", post(body="[Download the kit](kit.zip)"))
+        self.asset("kit-post", "kit.zip", b"PK")
+        self.commit()
+        (self.root / ".git" / "info" / "exclude").write_text("*.zip\n")
+        build(self.root)
+
+    def test_an_ignored_file_in_a_draft_does_not_stop_a_preview(self):
+        (self.root / ".git" / "info" / "exclude").write_text("*.zip\n")
+        self.write("wip", post(body="[Download the kit](kit.zip)", extra="draft: true\n"))
+        self.asset("wip", "kit.zip", b"PK")
+        build(self.root)
+        self.assertIn("blog/wip/kit.zip", build(self.root, drafts=True).files)
+
+    def test_a_decomposed_name_git_commits_composed_is_fine(self):
+        self.write("chai", post(body=f"![A cup]({NFC_NAME})"))
+        folder = self.root / "_blog" / "chai"
+        folder.mkdir()
+        (folder / NFD_NAME).write_bytes(png(40, 30))
+        self.assertIn(f"blog/chai/{NFC_NAME}", build(self.root).files)
+
+    def test_a_case_only_rename_with_git_mv(self):
+        self.case_insensitive()
+        self.write("jars", post(body="![four jars](Jars.png)"))
+        self.asset("jars", "Jars.png", png(40, 30))
+        self.assertEqual(self.run_cli()[0], 0)
+        self.commit()
+        self.git("mv", "_blog/jars/Jars.png", "_blog/jars/jars.png")
+        self.write("jars", post(body="![four jars](jars.png)"))
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("git mv -- blog/jars/Jars.png blog/jars/jars.png", err)
+        self.assertNotIn("_blog/jars/Jars.png", err)
+        self.assertIn(b'src="jars.png"', (self.root / "blog" / "jars" / "index.html").read_bytes())
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 1)
+        self.run_printed(err)
+        self.assertEqual(self.run_cli("--check")[0], 0)
+        self.commit()
+        self.assertLessEqual({"_blog/jars/jars.png", "blog/jars/jars.png"}, self.tracked())
+        self.assertFalse({"_blog/jars/Jars.png", "blog/jars/Jars.png"} & self.tracked())
+
+    def test_a_case_only_rename_in_finder(self):
+        self.case_insensitive()
+        self.write("jars", post(body="![four jars](Jars.png)"))
+        self.asset("jars", "Jars.png", png(40, 30))
+        self.assertEqual(self.run_cli()[0], 0)
+        self.commit()
+        (self.root / "_blog" / "jars" / "Jars.png").rename(self.root / "_blog" / "jars" / "jars.png")
+        self.write("jars", post(body="![four jars](jars.png)"))
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("git mv -- _blog/jars/Jars.png _blog/jars/jars.png", err)
+        self.assertIn("git mv -- blog/jars/Jars.png blog/jars/jars.png", err)
+        self.run_printed(err)
+        self.assertEqual(self.run_cli("--check")[0], 0)
+        self.commit()
+        self.assertLessEqual({"_blog/jars/jars.png", "blog/jars/jars.png"}, self.tracked())
+        self.assertFalse({"_blog/jars/Jars.png", "blog/jars/Jars.png"} & self.tracked())
+
+    def test_a_case_only_rename_in_img_is_named_when_a_link_fails(self):
+        self.case_insensitive()
+        self.commit()
+        (self.root / "img" / "kid.png").rename(self.root / "img" / "Kid.png")
+        self.write("a", post(body="![a kid](/img/Kid.png)"))
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("/img/Kid.png points at nothing", err)
+        self.assertIn("git mv -- img/kid.png img/Kid.png", err)
+
+    def run_moves_back(self, err):
+        """Run the mv commands the build printed, as the writer would paste them."""
+        commands = [line.strip() for line in err.splitlines() if line.strip().startswith("mv ")]
+        self.assertTrue(commands, err)
+        for command in commands:
+            subprocess.run(command, shell=True, cwd=self.root, check=True, capture_output=True)
+        return commands
+
+    def test_a_post_saved_as_md_in_capitals_is_not_told_to_git_mv(self):
+        self.case_insensitive()
+        self.write("x-post", post())
+        self.assertEqual(self.run_cli()[0], 0)
+        self.commit()
+        (self.root / "_blog" / "x-post.md").rename(self.root / "_blog" / "x-post.MD")
+        for args in ((), ("--check",)):
+            code, _, err = self.run_cli(*args)
+            self.assertEqual(code, 1)
+            self.assertIn("_blog/x-post.MD: name it x-post.md", err)
+            self.assertNotIn("git mv", err)
+
+    def test_a_site_picture_renamed_in_case_on_disk_is_renamed_back_first(self):
+        self.case_insensitive()
+        self.commit()
+        (self.root / "img" / "kid.png").rename(self.root / "img" / "Kid.png")
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("mv -- img/Kid.png img/kid.png", err)
+        self.assertIn("git mv -- img/kid.png img/Kid.png", err)
+        self.assertLess(err.index("mv -- img/Kid.png"), err.index("git mv"))
+        self.run_moves_back(err)
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 0, err)
+        self.assertIn("kid.png", os.listdir(self.root / "img"))
+        self.assertIn("img/kid.png", self.tracked())
+
+    def test_a_folder_renamed_in_case_is_renamed_back_once(self):
+        self.case_insensitive()
+        self.commit()
+        (self.root / "img").rename(self.root / "IMG")
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertEqual(self.run_moves_back(err), ["mv -- IMG img"])
+        self.assertEqual(self.run_cli("--check")[0], 0)
+        self.assertIn("img", os.listdir(self.root))
+
+    def test_a_built_file_renamed_by_hand_is_rebuilt_not_git_moved(self):
+        self.case_insensitive()
+        self.write("jars", post(body="![four jars](Jars.png)"))
+        self.asset("jars", "Jars.png", png(40, 30))
+        self.assertEqual(self.run_cli()[0], 0)
+        self.commit()
+        (self.root / "blog" / "jars" / "Jars.png").rename(self.root / "blog" / "jars" / "jars.png")
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("would write blog/jars/Jars.png", err)
+        self.assertNotIn("git mv", err)
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_names_with_spaces_and_quotes_are_quoted_for_the_shell(self):
+        self.case_insensitive()
+        self.asset("jars", "Four jar's.png", png(40, 30))
+        self.write("jars", post(body="![four jars](Four%20jar's.png)"))
+        self.assertEqual(self.run_cli()[0], 0)
+        self.commit()
+        self.git("mv", "_blog/jars/Four jar's.png", "_blog/jars/four jar's.png")
+        self.write("jars", post(body="![four jars](four%20jar's.png)"))
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.run_printed(err)
         self.assertEqual(self.run_cli("--check")[0], 0)
 
 
