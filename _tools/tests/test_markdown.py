@@ -263,6 +263,29 @@ class SecondReview(unittest.TestCase):
     def test_tag_after_a_comment_on_its_line_stays_one_block(self):
         self.assertEqual(html("<!-- a --> <div>\nx **y**\n</div>"), "<!-- a --> <div>\nx **y**\n</div>")
 
+    def test_list_item_wrapped_onto_an_unindented_line(self):
+        self.assertEqual(html("- a long item that\nwraps here\n- b"),
+                         "<ul>\n<li>a long item that\nwraps here</li>\n<li>b</li>\n</ul>")
+        self.assertEqual(html("1. a long item that\nwraps here\n2. b"),
+                         "<ol>\n<li>a long item that\nwraps here</li>\n<li>b</li>\n</ol>")
+
+    def test_a_block_still_ends_a_list(self):
+        for block, out in (("## Next", '<h2 id="next">Next</h2>'), ("---", "<hr>"), ("<div>x</div>", "<div>x</div>"),
+                           ("> q", "<blockquote>\n<p>q</p>\n</blockquote>")):
+            with self.subTest(block=block):
+                self.assertEqual(html("- a\n" + block), "<ul>\n<li>a</li>\n</ul>\n" + out)
+        self.assertEqual(render("- a\n<!--more-->\n\nb").more, 1)
+        self.assertEqual(html("- a\n2. b"), '<ul>\n<li>a</li>\n</ul>\n<ol start="2">\n<li>b</li>\n</ol>')
+
+    def test_hard_break_inside_a_code_span_stays_code(self):
+        self.assertEqual(html("Path `C:\\\nfoo` here"), "<p>Path <code>C:\\\nfoo</code> here</p>")
+        self.assertEqual(html("Run `make  \nall` now."), "<p>Run <code>make  \nall</code> now.</p>")
+
+    def test_hard_breaks_outside_code_still_work(self):
+        self.assertEqual(html("`a`  \nb\\\nc"), "<p><code>a</code><br>\nb<br>\nc</p>")
+        self.assertEqual(html("- one  \ntwo"), "<ul>\n<li>one<br>\ntwo</li>\n</ul>")
+        self.assertEqual(html("Ends in a backslash\\"), "<p>Ends in a backslash\\</p>")
+
 
 if __name__ == "__main__":
     unittest.main()

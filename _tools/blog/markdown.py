@@ -43,6 +43,7 @@ STRONG = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", re.S)
 EM = re.compile(r"(?<![\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])", re.S)
 TOKEN = re.compile("\x00(\\d+)\x00")
 BREAK = "\x01"
+HARD_BREAK = re.compile(r" {2,}\n|\\\n")
 UNSAFE_SCHEME = re.compile(r"^\s*(javascript|vbscript|data)\s*:", re.I)
 
 
@@ -98,6 +99,8 @@ class _Renderer:
             return line + plain(m.string[:m.start()]).count("\n")
 
         text = CODE_SPAN.sub(lambda m: keep(f"<code>{escape(m.group(2).strip())}</code>", m.group(0)), text)
+        # A hard break (two spaces or a backslash at a line's end), now that code spans, which have none, are kept.
+        text = HARD_BREAK.sub(BREAK + "\n", text)
 
         def image(m):
             n = line_of(m)
@@ -148,15 +151,13 @@ class _Renderer:
         return candidate
 
     def paragraph(self, lines: List[Tuple[int, str]]) -> str:
+        """A paragraph's lines. A line's trailing two spaces or backslash stay for inline(), which makes them
+        breaks only outside code spans."""
         parts = []
         for i, (_, text) in enumerate(lines):
             last = i == len(lines) - 1
             text = text.strip() if last else text.lstrip()
-            if not last and text.endswith("  "):
-                text = text.rstrip() + BREAK
-            elif not last and text.endswith("\\"):
-                text = text[:-1] + BREAK
-            else:
+            if not (text.endswith("  ") or text.endswith("\\")):
                 text = text.rstrip()
             parts.append(text)
         return "<p>" + self.inline("\n".join(parts), lines[0][0]) + "</p>"
@@ -324,6 +325,9 @@ class _Renderer:
             elif kind(text) == this:
                 m = BULLET.match(text) or ORDERED.match(text)
                 items.append([(number, m.group(m.lastindex))])
+            elif items and not (kind(text) or MORE.match(text) or FENCE.match(text) or HEADING.match(text)
+                                or RULE.match(text) or QUOTE.match(text) or RAW_START.match(text)):
+                items[-1].append((number, text))  # a wrapped line, unindented: CommonMark's lazy continuation
             else:
                 break
             i += 1
