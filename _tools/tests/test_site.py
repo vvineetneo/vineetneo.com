@@ -16,7 +16,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from blog import config  # noqa: E402
-from blog.cli import main  # noqa: E402
+from blog.cli import ROOT_FILES, main  # noqa: E402
 from blog.pages import ICON_LINKS  # noqa: E402
 from blog.posts import BuildError  # noqa: E402
 from blog.site import build, case_clashes  # noqa: E402
@@ -110,6 +110,7 @@ class NoPosts(Site):
     def test_only_the_404_sitemap_and_robots_change(self):
         result = build(self.root)
         self.assertEqual(set(result.files), BUILT_ALWAYS)
+        self.assertEqual(set(ROOT_FILES), BUILT_ALWAYS)
         self.assertEqual(result.files["index.html"].decode(), HOME)
         self.assertEqual(result.teasers, {})
 
@@ -925,6 +926,52 @@ class WhatGitCommits(Site):
         code, _, err = self.run_cli()
         self.assertEqual(code, 0, err)
         self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_a_built_file_renamed_in_case_is_given_its_name_back(self):
+        """The build writes index.html, 404.html, sitemap.xml, robots.txt and blog/ under fixed names. A Mac's disk
+        keeps a name's case when a file is written over it, so the build renames the file itself; it never offers
+        to keep the new case, which would move the homepage off / on the case-sensitive live site."""
+        self.case_insensitive()
+        self.write("x-post", post())
+        self.assertEqual(self.run_cli()[0], 0)
+        self.commit()
+        (self.root / "index.html").rename(self.root / "Index.html")
+        (self.root / "404.html").rename(self.root / "404.HTML")
+        (self.root / "blog").rename(self.root / "Blog")
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("would write index.html", err)
+        self.assertNotIn("git mv", err)
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("mv --", err)
+        self.assertLessEqual({"index.html", "404.html", "blog"}, set(os.listdir(self.root)))
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_a_built_file_git_has_in_another_case_is_git_moved_to_the_builds_name(self):
+        self.case_insensitive()
+        self.write("x-post", post())
+        self.assertEqual(self.run_cli()[0], 0)
+        self.commit()
+        self.git("mv", "index.html", "Index.html")
+        self.commit()
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("git mv -- Index.html index.html", err)
+        self.assertNotIn("git mv -- index.html Index.html", err)
+        self.run_printed(err)
+        self.assertEqual(self.run_cli("--check")[0], 0)
+        self.commit()
+        self.assertIn("index.html", self.tracked())
+
+    def test_a_stopped_build_never_offers_a_built_name_in_another_case(self):
+        self.case_insensitive()
+        self.commit()
+        (self.root / "index.html").rename(self.root / "Index.html")
+        self.write("x-post", post(body="[x](/nowhere/)"))
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertNotIn("Index.html", err)
 
     def test_names_with_spaces_and_quotes_are_quoted_for_the_shell(self):
         self.case_insensitive()

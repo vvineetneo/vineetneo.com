@@ -6,14 +6,15 @@ import argparse
 import os
 import shlex
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Collection, Dict, List, Optional, Tuple
 
 from . import config
-from .posts import BuildError, clutter
+from .posts import BuildError, clutter, nfc
 from .site import build, case_renames, exact_file, first_link, owned_files
 
 ROOT = Path(__file__).resolve().parents[2]
+ROOT_FILES = ("index.html", "404.html", "sitemap.xml", "robots.txt")  # what every build writes outside blog/
 
 
 def _count(number: int, noun: str) -> str:
@@ -57,16 +58,19 @@ def _moves_back(renames: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
 def _report_case(renames: List[Tuple[str, str]], err, built: Optional[Collection[str]]) -> bool:
     """Say how to make git and the disk agree on each name's case. True when there was anything to say.
 
-    `built` is the files this build writes, or None when it stopped. In blog/ and _blog/ the build decides: the
-    disk's name is the one to commit when the build wrote that file or read it (a name it refused is among its own
-    problems, said above). When it stopped, those wait for a build that runs. Elsewhere either name may be the
-    one meant, so both ways are offered."""
+    `built` is the files this build writes, or None when it stopped. The build decides the names of what it writes
+    (blog/, index.html, 404.html, sitemap.xml, robots.txt), and gives the disk its case when it writes: git is told
+    to take the build's name when it has another. In _blog/ the disk's name is the one to commit, as the build read
+    it (a name it refused is among its own problems, said above). When it stopped, those wait for a build that
+    runs. Elsewhere either name may be the one meant, so both ways are offered."""
     ours: List[Tuple[str, str]] = []
     others: List[Tuple[str, str]] = []
+    names = {nfc(path).lower(): path for path in (built if built is not None else ROOT_FILES)}
     for old, new in renames:
-        if new.startswith(config.OUTPUT_DIR + "/"):
-            if built is not None and new in built:
-                ours.append((old, new))
+        right = names.get(new.lower())
+        if right is not None or new.lower().startswith(config.OUTPUT_DIR + "/"):
+            if built is not None and right is not None and old != right:
+                ours.append((old, right))
         elif new.startswith(config.SOURCE_DIR + "/"):
             if built is not None:  # a build that ran accepted every file in _blog/ under its name on disk
                 ours.append((old, new))
@@ -86,6 +90,24 @@ def _report_case(renames: List[Tuple[str, str]], err, built: Optional[Collection
         for old, new in others:
             print(f"  git mv -- {shlex.quote(old)} {shlex.quote(new)}", file=err)
     return bool(ours or others)
+
+
+def _give_case(root: Path, rel: str) -> None:
+    """Rename each part of rel that the disk spells in another case to rel's spelling. Writing over a file keeps
+    the case its name has on a Mac's disk, so a homepage renamed Index.html would stay so, and the case-sensitive
+    live site would not serve it at /. On a case-sensitive disk another case is another file, and is left alone."""
+    folder = root
+    for part in PurePosixPath(rel).parts:
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            return
+        if nfc(part) not in {nfc(name) for name in names}:
+            same = [name for name in names if nfc(name).lower() == nfc(part).lower()]
+            if len(same) != 1 or not os.path.lexists(folder / part):
+                return
+            os.rename(folder / same[0], folder / part)
+        folder = folder / part
 
 
 def _write_teasers(folder: Path, teasers: Dict[str, bytes]) -> None:
@@ -149,6 +171,7 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
     _remove_empty_dirs(root / config.OUTPUT_DIR)
     changed = _changed(root, result.files, ())
     for path in changed:
+        _give_case(root, path)
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(result.files[path])
