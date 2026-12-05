@@ -1446,5 +1446,26 @@ class CodeBlockFocus(Site):
         self.assertIn(ring, page)
 
 
+
+class Unreadable(Site):
+    """A file the build cannot read is named, as a post that cannot be read is, never a traceback."""
+
+    def test_a_picture_that_cannot_be_read_is_named(self):
+        self.write("perm", post(body="![A jar](jar.png)"))
+        self.asset("perm", "jar.png", png(40, 30))
+        path = self.root / "_blog" / "perm" / "jar.png"
+        path.chmod(0)
+        if os.access(path, os.R_OK):
+            self.skipTest("this user can read any file")
+        self.assertIn("_blog/perm/jar.png: cannot be read (Permission denied)", self.problems())
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertNotIn("Traceback", err)
+
+    def test_a_homepage_not_saved_as_utf8_names_its_line(self):
+        (self.root / "index.html").write_bytes(HOME.replace("<p>Hello.</p>", "<p>Caf\xe9.</p>").encode("latin-1"))
+        self.assertEqual(self.problems(), "index.html: line 13: the file is not saved as UTF-8; save it again as UTF-8")
+
+
 if __name__ == "__main__":
     unittest.main()

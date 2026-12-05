@@ -15,7 +15,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from . import config, pages
 from .images import image_size
-from .posts import BuildError, Post, clutter, load_posts, nfc
+from .posts import BuildError, Post, clutter, load_posts, nfc, read_source
 
 SKIP_SCHEMES = re.compile(r"^([a-z][a-z0-9+.-]*:|//)", re.I)
 OUR_IMG = re.compile(r'<img src="([^"]*)" alt="([^"]*)">')
@@ -186,7 +186,11 @@ def build(root: Path, drafts: bool = False) -> Outputs:
                                 f"{_check_ignore(source)}")
                 continue
             output = f"{config.OUTPUT_DIR}/{post.slug}/{asset}"
-            files[output] = (root / source).read_bytes()
+            try:
+                files[output] = (root / source).read_bytes()
+            except OSError as error:
+                problems.append(f"{source}: cannot be read ({error.strerror})")
+                continue
             sources[output] = source
 
     bodies: Dict[str, str] = {}
@@ -236,7 +240,13 @@ def build(root: Path, drafts: bool = False) -> Outputs:
         raise BuildError(problems)
 
     public = [p for p in posts if not p.draft]
-    homepage = (root / "index.html").read_text(encoding="utf-8")
+    try:
+        homepage = (root / "index.html").read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        read_source(root / "index.html", "index.html")  # raises BuildError naming the line
+        raise
+    except OSError as error:
+        raise BuildError([f"index.html: cannot be read ({error.strerror})"])
     try:
         files["index.html"] = pages.inject_nav(homepage, has_posts=bool(posts)).encode()
     except ValueError as error:
