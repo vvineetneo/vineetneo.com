@@ -66,9 +66,12 @@ p{margin:0 0 16px}
 a{color:#c2314c}
 a:visited{color:#8f2238}
 a:hover{background:#ff91a4;color:#111;text-decoration:none}
+a:focus-visible{background:#ff91a4;color:#111;text-decoration:none;outline:1px dotted #111}
+a.zoom:focus-visible,a.tw:focus-visible,a.shot:focus-visible{background:none;outline:2px solid #111;outline-offset:2px}
+@media(forced-colors:active){a:focus-visible{outline:2px solid;text-decoration:underline}}
 img{border:1px solid #111}
 figure{margin:0}
-figcaption,.cap{font-size:11px;color:#666;line-height:1.5;margin-top:4px}
+figcaption,.cap{font-size:11px;color:#666;line-height:1.5;margin-top:6px}
 a.zoom{display:block;line-height:0;cursor:zoom-in}
 a.shot{display:block;line-height:0}
 a.zoom:hover,a.tw:hover,a.shot:hover{background:none}
@@ -102,15 +105,21 @@ html.lock .blade{animation-duration:.06s}
 @keyframes spin{to{transform:rotate(360deg)}}
 .ping{position:fixed;width:10px;height:10px;margin:-5px 0 0 -5px;border:2px solid #ff91a4;border-radius:50%;pointer-events:none;z-index:2147483647;animation:ping .5s ease-out forwards}
 @keyframes ping{to{transform:scale(5);opacity:0}}
+/* in forced colours (high contrast) the dot loses its fill and ring, and reduced motion asks for no drone: the system
+   pointer comes back the moment either is switched on, whatever the script has done */
+@media(forced-colors:active),(prefers-reduced-motion:reduce){html.drone-on,html.drone-on *{cursor:revert!important}#drone,#dot,#trail{display:none!important}}
 </style>
 <!-- nav-css --><!-- /nav-css -->
 </head>
 <body>
 <div id="page">
 
+<header>
 <h1>Vineet Maliakal</h1>
 <!-- nav --><!-- /nav -->
 <hr>
+</header>
+<main>
 
 <p>I run <a href="https://amosaerospace.com">AMOS Aerospace</a>. We design, build and source hardware for founders and companies in drones, aerospace and space.<br>
 We recently pivoted: <a href="https://amosaerospace.com/insights/amos-designs-now-fly-under-other-brands" target="_blank" rel="noopener">our designs now fly under other brands</a>.</p>
@@ -157,6 +166,7 @@ I love Diet Coke.
 
 <p style="margin-top:20px">Say hello: <a href="mailto:vineetmaliakal@gmail.com">vineetmaliakal@gmail.com</a> · <a href="mailto:vineet@automicrouas.com">vineet@automicrouas.com</a> (work) · <a href="https://wa.me/919492202020">WhatsApp</a> · <a href="https://www.linkedin.com/in/vineetneo">LinkedIn</a> · <a href="https://x.com/vineetneo">X</a> · <a href="https://www.instagram.com/vineetneo/">Instagram</a> · <a href="https://vineetneo.substack.com">Substack</a></p>
 
+</main>
 </div>
 
 <dialog id="big" aria-label="Enlarged picture"><form method="dialog"><button>close</button></form><div id="bigIn"></div></dialog>
@@ -174,50 +184,57 @@ I love Diet Coke.
 <script>
 (function () {
   var root = document.documentElement;
-  var fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
-  var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var flying = fine && !calm;
-  var droneOn = function (on) { if (flying) root.classList.toggle('drone-on', on); };
+  var drone = document.getElementById('drone'), dot = document.getElementById('dot');
+  var cv = document.getElementById('trail'), cx = null, flying = false, zoomed = false;
+  /* the drone hides the system's pointer only while it flies, and not while a picture is open */
+  var show = function () { root.classList.toggle('drone-on', flying && !zoomed); };
 
-  /* pictures open big */
+  /* pictures open big; a screen reader is told so only here, since without the script the link goes to the picture */
   var d = document.getElementById('big'), box = document.getElementById('bigIn');
   if (d && d.showModal) {
     document.querySelectorAll('a.zoom').forEach(function (a) {
+      a.setAttribute('aria-haspopup', 'dialog');
       a.addEventListener('click', function (e) {
         e.preventDefault();
         var img = a.querySelector('img'), el = document.createElement('img'), href = a.getAttribute('href');
         /* the copy the page already loaded (WebP where the browser took it), so nothing downloads twice */
         el.src = img && img.currentSrc && img.getAttribute('src') === href ? img.currentSrc : href;
         el.alt = img ? img.alt : '';
-        box.innerHTML = ''; box.appendChild(el); droneOn(false); d.showModal();
+        box.innerHTML = ''; box.appendChild(el); zoomed = true; show(); d.showModal();
       });
     });
     d.addEventListener('click', function (e) { if (e.target === d || e.target.tagName === 'IMG') d.close(); });
-    d.addEventListener('close', function () { box.innerHTML = ''; droneOn(true); });
+    d.addEventListener('close', function () { box.innerHTML = ''; zoomed = false; show(); });
   }
 
-  /* the pointer: a drone that chases your mouse, banks into turns and leaves a light trail */
-  if (!flying) return;
-  droneOn(true);
-  var drone = document.getElementById('drone'), dot = document.getElementById('dot');
-  var cv = document.getElementById('trail'), cx = cv.getContext('2d');
+  /* the pointer: a drone that chases your mouse or pen, banks into turns and leaves a light trail. It flies for a
+     pointer that hovers, and stands down for reduced motion and in forced colours (high contrast), where the system's
+     pointer is the one to keep. It follows each of these as it changes, and hides the system's pointer only once it
+     can draw. */
+  var fine = matchMedia('(hover: hover) and (pointer: fine)');
+  var calm = matchMedia('(prefers-reduced-motion: reduce)');
+  var forced = matchMedia('(forced-colors: active)');
+  var mx = -200, my = -200, x = -200, y = -200, vx = 0, vy = 0, tilt = 0, live = false, last = 0, raf = 0;
   var size = function () { var r = Math.min(2, window.devicePixelRatio || 1); cv.width = innerWidth * r; cv.height = innerHeight * r; cx.setTransform(r, 0, 0, r, 0, 0); };
-  size(); addEventListener('resize', size);
-  var mx = -200, my = -200, x = -200, y = -200, vx = 0, vy = 0, tilt = 0, live = false, last = performance.now();
-  addEventListener('pointermove', function (e) {
-    if (e.pointerType && e.pointerType !== 'mouse') return;
-    mx = e.clientX; my = e.clientY;
-    if (!live) { if (x < -100) { x = mx + 22; y = my + 24; } live = true; drone.style.opacity = dot.style.opacity = 1; }
-    dot.style.transform = 'translate(' + mx + 'px,' + my + 'px)';
-  }, { passive: true });
-  document.addEventListener('mouseleave', function () { live = false; drone.style.opacity = dot.style.opacity = 0; });
-  document.addEventListener('pointerover', function (e) { root.classList.toggle('lock', !!(e.target.closest && e.target.closest('a,button'))); });
-  addEventListener('pointerdown', function (e) {
-    var p = document.createElement('i'); p.className = 'ping';
-    p.style.left = e.clientX + 'px'; p.style.top = e.clientY + 'px';
-    document.body.appendChild(p); setTimeout(function () { p.remove(); }, 520);
-  });
-  (function frame(now) {
+  var hide = function () { live = false; drone.style.opacity = dot.style.opacity = 0; };
+  var listen = function () {
+    addEventListener('resize', size);
+    addEventListener('pointermove', function (e) {
+      if (!flying || e.pointerType === 'touch') return; /* a mouse or a pen; a finger has no pointer to replace */
+      mx = e.clientX; my = e.clientY;
+      if (!live) { if (x < -100) { x = mx + 22; y = my + 24; } live = true; drone.style.opacity = dot.style.opacity = 1; }
+      dot.style.transform = 'translate(' + mx + 'px,' + my + 'px)';
+    }, { passive: true });
+    document.addEventListener('mouseleave', hide);
+    document.addEventListener('pointerover', function (e) { root.classList.toggle('lock', !!(e.target.closest && e.target.closest('a,button'))); });
+    addEventListener('pointerdown', function (e) {
+      if (!flying) return;
+      var p = document.createElement('i'); p.className = 'ping';
+      p.style.left = e.clientX + 'px'; p.style.top = e.clientY + 'px';
+      document.body.appendChild(p); setTimeout(function () { p.remove(); }, 520);
+    });
+  };
+  var frame = function (now) {
     var dt = Math.min(2, (now - last) / 16.7); last = now;
     var tx = mx + 22, ty = my + 24 + Math.sin(now / 380) * 2.5;
     vx = (vx + (tx - x) * 0.06 * dt) * Math.pow(0.78, dt);
@@ -229,8 +246,28 @@ I love Diet Coke.
     cx.fillStyle = 'rgba(0,0,0,.09)'; cx.fillRect(0, 0, innerWidth, innerHeight);
     cx.globalCompositeOperation = 'source-over';
     if (live && Math.abs(vx) + Math.abs(vy) > 0.8) { cx.fillStyle = 'rgba(255,145,164,.9)'; cx.beginPath(); cx.arc(x, y, 1.7, 0, 6.2832); cx.fill(); }
-    requestAnimationFrame(frame);
-  })(performance.now());
+    raf = requestAnimationFrame(frame);
+  };
+  var check = function () {
+    var fly = fine.matches && !calm.matches && !forced.matches;
+    if (fly && !cx) {
+      try { cx = cv.getContext('2d'); if (cx) size(); } catch (err) { cx = null; }
+      if (cx) listen();
+    }
+    fly = fly && !!cx;
+    if (fly === flying) return;
+    flying = fly;
+    if (flying) {
+      /* from the start again: the drone appears beside the pointer at its next move */
+      mx = my = x = y = -200; vx = vy = tilt = 0;
+      frame(last = performance.now());
+    } else {
+      cancelAnimationFrame(raf); hide(); cx.clearRect(0, 0, innerWidth, innerHeight);
+    }
+    show();
+  };
+  [fine, calm, forced].forEach(function (m) { if (m.addEventListener) m.addEventListener('change', check); else m.addListener(check); });
+  check();
 })();
 </script>
 </body>

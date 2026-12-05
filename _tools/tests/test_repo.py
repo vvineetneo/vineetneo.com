@@ -37,6 +37,13 @@ class Repository(unittest.TestCase):
         for marker in (NAV_CSS_START, NAV_CSS_END, NAV_START, NAV_END):
             self.assertEqual(page.count(marker), 1, marker)
 
+    def test_homepage_nav_regions_sit_outside_main(self):
+        """The nav is a landmark of its own: the build fills its regions above <main>, never inside it."""
+        page = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertEqual((page.count("<main>"), page.count("</main>")), (1, 1))
+        for marker in (NAV_CSS_START, NAV_CSS_END, NAV_START, NAV_END):
+            self.assertLess(page.index(marker), page.index("<main>"), marker)
+
     def test_nothing_private_sits_where_jekyll_publishes(self):
         """GitHub Pages publishes everything except paths with a part starting with _ or ."""
         published = [f for f in repo_files() if not any(p.startswith(("_", ".")) for p in Path(f).parts)]
@@ -153,6 +160,7 @@ class Homepage(unittest.TestCase):
     def test_share_card_is_small_enough_for_whatsapp(self):
         """WhatsApp is widely reported to drop a link preview's picture over roughly 300 KB."""
         self.assertEqual(make_share_image.MAX_BYTES, 300_000)
+        self.assertEqual(config.MAX_SHARE_IMAGE_BYTES, make_share_image.MAX_BYTES)
         size = (ROOT / config.DEFAULT_IMAGE.lstrip("/")).stat().st_size
         self.assertLess(size, make_share_image.MAX_BYTES,
                         "the share card is too large: run /usr/bin/python3 _tools/make_share_image.py")

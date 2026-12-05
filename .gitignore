@@ -1,5 +1,17 @@
 /archive/
 /.claude/
 .DS_Store
+# What Windows leaves in a folder, and Finder's Icon<CR>, a folder's custom icon: the line ends in two
+# carriage returns, as git drops one.
+Thumbs.db
+desktop.ini
+Icon
 _tools/out/
 __pycache__/
+# What editors leave beside a file: Emacs's backup, auto-save and lock, and Office's lock.
+*~
+\#*#
+.#*
+~$*
+# The ._<name> sidecar a Mac writes beside a file on exFAT or a network drive.
+._*

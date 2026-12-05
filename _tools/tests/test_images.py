@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from blog.images import image_size  # noqa: E402
+from blog.images import has_location, image_size  # noqa: E402
 
 
 def png(width, height):
@@ -46,6 +46,37 @@ def webp_extended(width, height):
     vp8x = b"\x00\x00\x00\x00" + (width - 1).to_bytes(3, "little") + (height - 1).to_bytes(3, "little")
     body = b"WEBP" + b"VP8X" + struct.pack("<I", len(vp8x)) + vp8x
     return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
+def exif_with_gps(latitude=(17, 25, 26), longitude=(78, 24, 40), order=b"MM"):
+    """A TIFF block as a phone writes it: IFD0 with the orientation and a pointer to a GPS IFD holding N and E and
+    the latitude and longitude, each three rationals (degrees, minutes, seconds)."""
+    e = ">" if order == b"MM" else "<"
+    tiff = order + struct.pack(e + "HI", 42, 8)
+    tiff += struct.pack(e + "H", 2) + struct.pack(e + "HHIHH", 0x0112, 3, 1, 6, 0)
+    tiff += struct.pack(e + "HHII", 0x8825, 4, 1, 38) + struct.pack(e + "I", 0)
+    tiff += struct.pack(e + "H", 4)
+    tiff += struct.pack(e + "HHI", 1, 2, 2) + b"N\x00\x00\x00"
+    tiff += struct.pack(e + "HHII", 2, 5, 3, 92)
+    tiff += struct.pack(e + "HHI", 3, 2, 2) + b"E\x00\x00\x00"
+    tiff += struct.pack(e + "HHII", 4, 5, 3, 116) + struct.pack(e + "I", 0)
+    for value in latitude + longitude:
+        tiff += struct.pack(e + "II", value, 1)
+    return tiff
+
+
+def jpeg_with_gps(width, height, **kwargs):
+    tiff = exif_with_gps(**kwargs)
+    app1 = b"\xff\xe1" + struct.pack(">H", 2 + 6 + len(tiff)) + b"Exif\x00\x00" + tiff
+    sof = b"\xff\xc0" + struct.pack(">HBHHB", 11, 8, height, width, 1) + b"\x01\x11\x00"
+    return b"\xff\xd8" + app1 + sof + b"\xff\xd9"
+
+
+def png_with_gps(width, height):
+    data = png(width, height)
+    tiff = exif_with_gps(order=b"II")
+    exif = struct.pack(">I", len(tiff)) + b"eXIf" + tiff + struct.pack(">I", zlib.crc32(b"eXIf" + tiff))
+    return data[:33] + exif + data[33:]
 
 
 class Sizes(unittest.TestCase):
@@ -101,6 +132,34 @@ class Orientation(unittest.TestCase):
         data = jpeg_rotated(400, 300, 6)
         broken = data[:2] + data[2:4] + data[4:6] + b"Exif\x00\x00" + b"XX" + data[14:]
         self.assertEqual(self.size("b.jpg", broken), (400, 300))
+
+
+class Location(unittest.TestCase):
+    """A phone photo often holds the place it was taken; the build refuses one before it goes public."""
+
+    def test_a_phone_photos_gps_position_is_found(self):
+        self.assertTrue(has_location(jpeg_with_gps(400, 300)))
+        self.assertTrue(has_location(jpeg_with_gps(400, 300, order=b"II")))
+        self.assertTrue(has_location(png_with_gps(40, 30)))
+
+    def test_xmp_gps_is_found(self):
+        xmp = b'<x:xmpmeta><rdf:Description exif:GPSLatitude="17,25.43N"/></x:xmpmeta>'
+        segment = b"\xff\xe1" + struct.pack(">H", 2 + len(xmp)) + xmp
+        data = jpeg(40, 30)
+        self.assertTrue(has_location(data[:2] + segment + data[2:]))
+
+    def test_no_position_is_not_a_location(self):
+        for data in (jpeg(400, 300), jpeg_rotated(400, 300, 6), png(40, 30), gif(1, 1), webp_lossy(3, 2),
+                     jpeg_with_gps(400, 300, latitude=(0, 0, 0), longitude=(0, 0, 0)), b"\xff\xd8\xff", b""):
+            self.assertFalse(has_location(data))
+        self.assertEqual(image_size_of(jpeg_with_gps(400, 300)), (300, 400))
+
+
+def image_size_of(data):
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "x.jpg"
+        path.write_bytes(data)
+        return image_size(path)
 
 
 if __name__ == "__main__":

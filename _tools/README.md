@@ -12,7 +12,13 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 ## Publish a post
 
 1. Write `_blog/<slug>.md`. The file name is the address: `_blog/mint-clove.md` becomes
-   `vineetneo.com/blog/mint-clove/`. Use lowercase letters, digits and hyphens. Start it with front matter:
+   `vineetneo.com/blog/mint-clove/`. Use lowercase letters, digits and hyphens, and `.md` in lower case. Save it
+   as UTF-8 (any code editor does; in TextEdit, Format > Make Plain Text first). Only posts, their folders and
+   `README.md` go in `_blog/`: anything else there stops the build. What editors and the Mac leave beside a file is
+   skipped, here and in a post's folder (Emacs's `#x.md#`, `.#x.md` and `x.md~`, Office's `~$x`, Finder's
+   `.DS_Store` and `._x`), and git ignores it, so `git add _blog/` leaves it out. No other name hides a file from
+   git: a post named `.x.md`, `#x.md` or `~x.md` stops the build, since git would commit it to the public repository.
+   Start it with front matter:
 
    ```
    ---
@@ -25,13 +31,32 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    ```
 
    Optional keys: `seo_title` (a shorter title for the browser tab and Google, when the title plus
-   " · Vineet Maliakal" passes 60 characters), `updated` (a later date, when you change a post), `image`
-   (the share card's picture; by default the site's own card, `img/og-default.png`) and `draft: true`.
+   " · Vineet Maliakal" passes 60 characters; the same ending follows it, so it is 42 characters at most), `updated` (a later date, when you change a post), `image`
+   (the share card's picture; by default the site's own card, `img/og-default.png`; under 300 KB, since WhatsApp
+   drops a larger one, so save a phone photo about 1200 pixels wide: the build stops on a larger file) and
+   `draft: true`.
 
-2. Pictures go in `_blog/<slug>/` (`_blog/mint-clove/jars.jpg`, written `![Four jars of beads](jars.jpg)`).
-   Every picture needs its alt text. Site-wide pictures can be linked from `/img/`. Name files without a leading
+2. Pictures go in `_blog/<slug>/` (`_blog/mint-clove/jars.jpg`, written `![Four jars of beads](jars.jpg)`), as
+   JPEG, PNG, GIF, WebP or SVG. The build stops on an iPhone's HEIC or a TIFF, which only Safari shows, and on a
+   file that is not a picture (a Finder alias): in Preview, File > Export, Format JPEG.
+   Every picture needs its alt text, an `<img>` in raw HTML too: `alt="what it shows"`, or `alt=""` for one that is
+   only decoration. A phone photo often holds the place it was taken (GPS), and the build stops on one, since
+   `_blog/` is public too: remove it in Preview (Tools > Show Inspector, the GPS tab, Remove Location Info), or turn
+   Location off under Options in the iPhone's share sheet before AirDrop. Site-wide pictures can be linked from `/img/`. Name files without a leading
    `_`, `.`, `#` or `~` (cameras write `_DSC0042.JPG`: rename it), since GitHub Pages won't publish those, and write
-   names in their exact case: the live site is case-sensitive even though a Mac is not.
+   names in their exact case: the live site is case-sensitive even though a Mac is not. A space ends a Markdown
+   address, so rename a file with spaces in its name (a Mac's `Screenshot 2026-12-05 at 10.30.12.png` to
+   `shed.png`), or write each space as `%20`: `![The shed](Screenshot%202026-12-05%20at%2010.30.12.png)`. Always
+   rename a screenshot taken on a 12-hour clock: the space before its AM or PM is a narrow no-break space, which looks
+   the same but is not `%20`. A title after an address (`"…"`) is not read either. The build stops on each of these.
+   No file or folder at the top of
+   the folder may be called `index.html`, in any case: that is the post's own page. Copy a picture in, never link it (`ln -s`): git
+   commits only the link, so the build refuses one. If you change only the case of a name git already has
+   (`Jars.jpg` to `jars.jpg`), git on a Mac does not notice: the build writes the site, then fails and prints the
+   `git mv` to run. Run it before you commit.
+   For a file outside the blog, such as one in `img/`, it prints both ways: the `mv` that puts the old case back,
+   or, once every page links the new name, the `git mv`. What the build writes (`blog/`, `index.html`, `404.html`,
+   `sitemap.xml`, `robots.txt`) keeps the build's names: renamed in another case, the build gives it its name back.
 
 3. Build and look:
 
@@ -40,12 +65,17 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    python3 -m http.server 8765
    ```
 
-   then open `http://localhost:8765/blog/`. The build stops, and writes nothing, if anything is wrong: a missing
-   field, a description or title too long, a link or picture that points at nothing, a `#` heading.
+   then open `http://localhost:8765/blog/`. The build stops, and writes nothing, on any of these: a missing
+   field, a description or title too long, a link or picture that points at nothing, a link to a section a post or
+   the homepage does not have, a picture without alt text, a space in a link or picture's address, a `javascript:`
+   or `data:` address (however it is spelled), a `#` heading or an `<h1>`, a heading that skips a level, a quote
+   in an HTML tag (`alt="…`) or a comment (`<!--`) that never closes.
 
 4. Commit and push: `_blog/`, `blog/`, `index.html`, `404.html`, `sitemap.xml`, `robots.txt`, and any new picture
    in `img/`. (The first post changes `404.html` and `index.html` too: both get the nav.)
-   The build only accepts links to files git will commit, so nothing in the git-ignored `archive/` folder.
+   The build only accepts links to files git will commit, so nothing in the git-ignored `archive/` folder. A post,
+   or a file in its folder, that git ignores stops the build, a draft's aside (`git check-ignore -v <file>` names the
+   rule): git would not commit it, so a build from a fresh clone would drop it from the site.
 
 5. In Google Search Console, ask Google to index the post's address.
 
@@ -59,25 +89,30 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 | --- | --- |
 | A blank line | a new paragraph |
 | Two spaces or `\` at the end of a line | a line break |
-| `## Heading` (to `####`) | a heading (the post's title is its only `#`) |
+| `## Heading` (to `####`) | a heading (the post's title is its only `#`, and its only `<h1>` in raw HTML too, so the first is `##`; go one level deeper at a time, counting any `<h2>` to `<h6>` in raw HTML) |
 | `**bold**`, `*italic*`, `` `code` `` | bold, italic, code |
 | `[text](https://…)`, `[text](/blog/other-post/)` | a link |
+| `[text](#the-roof)`, `[text](/blog/other-post/#the-roof)` | a link to a section: `## The roof` is `#the-roof`, the heading in lower case with each run of other characters (an accent too) a hyphen, so `## Q&A: what's next?` is `#q-a-what-s-next`, and a second `## The roof` is `#the-roof-2` |
 | `![what it shows](picture.jpg)` | a picture, sized from the file |
 | `> quote` | a quote |
-| `- item`, `1. item` | lists |
+| `- item`, `1. item` | lists, one level: an item or code block indented under an item stops the build, so put sub-items in a list of their own, and code after the list |
 | ```` ``` ```` on the lines around code | a code block |
 | `---` | a thin rule |
-| A line starting with `<table>`, `<figure>`, `<div>`… | raw HTML, up to the next blank line |
+| A line starting with a block tag (`<p>`, `<figure>`, `<div>`, `<table>`, `<picture>`, `<video>`…) | raw HTML, up to the next blank line |
+| A line starting with `<!--` | a comment, up to its `-->`, blank lines included |
 | `<!--more-->` | where the Substack teaser ends |
 
-Anything else is shown as typed.
+Anything else is shown as typed. A line starting with `<img>`, `<a>`, `<span>` or another inline tag would be too,
+so the build stops on it: put the tag inside `<p>` or `<figure>`.
 
 ## Other commands
 
 - `python3 _tools/build.py --drafts` builds `draft: true` posts too, marked noindex, to preview them. Don't
   commit that build: run the plain build again first.
 - `python3 _tools/build.py --check` changes nothing and fails if the built files are out of date.
-- `python3 -m unittest discover -s _tools/tests` runs the tests.
+- `/usr/bin/python3 -m unittest discover -s _tools/tests` runs the tests. Use the Mac's own Python for them:
+  Homebrew's `python3` may fail to load its XML parser, and then skips the feed and sitemap tests and still
+  ends `OK (skipped=…)`. A skipped test checked nothing.
 - `/usr/bin/python3 _tools/make_icons.py` redraws the favicons, and `/usr/bin/python3 _tools/make_share_image.py`
   the share card (below). Unlike the build, these two need Pillow, which the Mac's own `/usr/bin/python3` has.
 
@@ -85,7 +120,11 @@ Anything else is shown as typed.
 
 The build writes `404.html`, `sitemap.xml` and `robots.txt`, removes `blog/` and leaves the homepage as it is: the
 nav (`home`, `blog`) appears on every page, the homepage and the 404 page included, with the first published post.
-The build owns `blog/` entirely: anything put there by hand is removed.
+The build owns `blog/` entirely: anything put there by hand is removed, except what the Mac and Windows leave there
+themselves (`.DS_Store`, Finder's `Icon` file for a custom folder icon, on an exFAT drive a `._` file beside each
+file, and Windows's `Thumbs.db` and `desktop.ini`), which git ignores. A symbolic link there, or
+where it writes a file such as `sitemap.xml`, is removed too and replaced by the file: the build never writes
+through a link. The same goes for `_tools/out/` and the teasers in it; what a link points at is left alone.
 
 ## The icons, the share card and the 404 page
 
@@ -125,3 +164,17 @@ most, 84 for the concert, 88 for the grainy airframe. A photo whose copy would s
 The tweets' copies are lossless (`cwebp -lossless -z 9 -metadata none`), the same pixels as the PNG. Replace a picture
 and its copy together: `_tools/tests/test_homepage.py` fails when a copy's pixel size differs from its fallback's, or
 when it is no lighter.
+
+## Editing the homepage by hand
+
+- Everything under the pink rule sits inside `<main>`, so screen readers can jump to it. Put a new paragraph or
+  picture inside it. The name, the nav (where the build puts it) and the pink rule sit in the `<header>` above it.
+  Put nothing outside those two: a screen reader moving by landmark would skip it.
+- A link around a picture uses the class `zoom` (opens it big), `shot` or `tw`. These links drop the pink hover fill,
+  and keyboard focus draws a ring around the picture instead. A new kind of picture link needs its class in the
+  stylesheet's `:hover` and `:focus-visible` rules for them.
+- The script tells screen readers that a `zoom` link opens a dialog. Don't add `aria-haspopup` by hand.
+- The drone pointer stands down in high contrast, for reduced motion and when the canvas can't draw, and the system
+  pointer stays. It follows a mouse or a pen, never a finger.
+
+`_tools/tests/test_homepage.py` checks each of these, except the canvas, which was checked in a browser.

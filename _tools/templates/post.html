@@ -27,10 +27,13 @@ $css</style>
 <body>
 <div id="page">
 
+<header>
 <p class="site"><a href="/">$author</a></p>
 $nav
 <hr>
+</header>
 
+<main>
 <article>
 <h1>$title</h1>
 <p class="date"><time datetime="$date_iso">$date_text</time>$updated_text</p>
@@ -38,9 +41,12 @@ $nav
 $body
 </div>
 </article>
+</main>
 
+<footer>
 <hr class="end">
 <p class="foot"><a href="$substack">Get new posts by email on Substack</a> · <a href="$reply">Reply by email</a></p>
+</footer>
 
 </div>
 </body>
