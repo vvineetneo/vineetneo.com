@@ -1052,6 +1052,20 @@ class FeedAddresses(Site):
                 self.assertIn(f'<a href="{self.BASE}#notes">the notes</a>', text)
         self.assertIn('<a href="#notes">the notes</a>', page)
 
+    def test_a_character_xml_forbids_is_percent_encoded_as_a_browser_would(self):
+        """An address is decoded to be made absolute, so a form feed written as &#12; would reach the feed as the
+        character itself, which XML forbids: the feed would not parse for any reader. A browser percent-encodes it in
+        any address, so %0C means the same."""
+        page, feed, teaser = self.built('<p>See <a href="#no&#12;tes">the notes</a> and '
+                                        '<a href="?v=a&#xc;b">this</a>.</p>\n\n<div id="no&#12;tes">Notes.</div>')
+        for name, text in (("feed", feed), ("teaser", teaser)):
+            with self.subTest(name):
+                self.assertNotIn("\x0c", text)
+                self.assertIn(f'<a href="{self.BASE}#no%0Ctes">the notes</a>', text)
+                self.assertIn(f'<a href="{self.BASE}?v=a%0Cb">this</a>', text)
+        parse_xml(feed.encode())
+        self.assertIn('<a href="#no&#12;tes">', page)
+
     def test_fragments_outside_links_stay_in_the_document(self):
         svg = '<svg><use href="#icon"></use><use xlink:href="#icon"></use></svg>'
         self.assertEqual(absolutize(svg, self.BASE), svg)

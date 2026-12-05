@@ -14,7 +14,7 @@ from urllib.parse import quote, urljoin
 
 from . import config
 from .markdown import ATTR, RAW_URL_KINDS, start_tags
-from .posts import Post
+from .posts import CONTROL as XML_FORBIDDEN, Post
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -81,7 +81,8 @@ def absolutize(fragment: str, base: str) -> str:
     teaser, quoted or not; a link to a section ("#notes") becomes the post's address with it. Tags are read with
     the build's own scanner (markdown.start_tags), so the feed fixes exactly the addresses the build checked, and
     each tag attribute by attribute, so a value ("alt='src=x'") is never taken for an attribute. Text, code samples
-    and comments included, is left exactly as written."""
+    and comments included, is left exactly as written. A character XML forbids, which only a character reference
+    (&#12;) can put in a value, is percent-encoded, as a browser encodes it in any address, so the feed still parses."""
     def absolute(url: str, link: bool) -> Optional[str]:
         """The absolute address, or None when the value is left as written."""
         url = url.strip()
@@ -109,6 +110,7 @@ def absolutize(fragment: str, base: str) -> str:
             fixed = source_set(value) if key == "srcset" else absolute(value, link and key == "href")
             if fixed is None:
                 continue
+            fixed = XML_FORBIDDEN.sub(lambda c: quote(c.group(0)), fixed)
             start, end = a.span(group)
             if group != 4:  # the value's quotes go with it
                 start, end = start - 1, end + 1
