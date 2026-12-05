@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 from string import Template
 from typing import Dict, List, Optional, Sequence, Tuple
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 from . import config
 from .posts import Post
@@ -18,16 +18,26 @@ from .posts import Post
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")
-URL_ATTR = re.compile(r"""(\b(?:src|href|poster)\s*=\s*)(["'])(.*?)\2""", re.I)
-SRCSET_ATTR = re.compile(r"""(\bsrcset\s*=\s*)(["'])(.*?)\2""", re.I)
 # A whole start tag, stepping over quoted attribute values. Escaped text (code, prose) never holds a literal "<".
 TAG = re.compile(r"""<[A-Za-z][^\s/>]*(?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*/?>""")
+TAG_NAME = re.compile(r"<([A-Za-z][^\s/>]*)")
+# One attribute of a start tag, with or without a value; a value in double quotes, in single quotes or bare. A bare
+# value runs to whitespace or ">", as a browser reads it ("href=p?a=b" is one value).
+ATTRIBUTE = re.compile(r"""(\s+([^\s"'>/=]+)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))|\s+[^\s"'>/=]+""")
+URL_ATTRS = {"src", "href", "poster", "xlink:href"}
+# Tags whose href may be a link to a section of the post ("#notes"): the feed and the teaser point it at the post.
+# Anywhere else ("<use href=#icon>" in an SVG) a fragment names something in the same document, so it stays.
+LINK_TAGS = {"a", "area"}
 ABSOLUTE = re.compile(r"^([a-z][a-z0-9+.-]*:|//|#)", re.I)
+LEAVES = re.compile(r"^([a-z][a-z0-9+.-]*:|//)", re.I)
+# What quote() keeps in an address it encodes: the reserved characters and "%", so nothing is encoded twice.
+URL_SAFE = "/:?#[]@!$&'()*+,;=%~"
 
 NAV_CSS_START, NAV_CSS_END = "<!-- nav-css -->", "<!-- /nav-css -->"
 NAV_START, NAV_END = "<!-- nav -->", "<!-- /nav -->"
 
 HOME, BLOG = "home", "blog"
+POST = "post"  # a post's page: blog stays a link, marked as the section the page is in
 
 # The favicons, drawn by _tools/make_icons.py. The homepage's head carries the same three lines by hand.
 ICON_LINKS = ('<link rel="icon" href="/favicon.ico" sizes="32x32">\n'
@@ -74,44 +84,71 @@ def json_ld(data: dict) -> str:
 
 def absolutize(fragment: str, base: str) -> str:
     """Make every relative src, href, poster and srcset inside the fragment's tags absolute, for the feed and the
-    teaser. Text, code samples included, is left exactly as written."""
-    def absolute(url: str) -> str:
-        return url if ABSOLUTE.match(url.strip()) else urljoin(base, url)
+    teaser, quoted or not; a link to a section ("#notes") becomes the post's address with it. Each tag is read
+    attribute by attribute, so a value ("alt='src=x'") is never taken for an attribute. Text, code samples
+    included, is left exactly as written."""
+    def absolute(url: str, link: bool) -> Optional[str]:
+        """The absolute address, or None when the value is left as written."""
+        url = url.strip()
+        if LEAVES.match(url) or (url.startswith("#") and not link):
+            return None
+        return urljoin(base, url)
 
-    def fix(m):
-        value = html.unescape(m.group(3))
-        if ABSOLUTE.match(value.strip()):
-            return m.group(0)
-        return m.group(1) + m.group(2) + attr(absolute(value)) + m.group(2)
-
-    def fix_set(m):
+    def source_set(value: str) -> str:
         candidates = []
-        for part in html.unescape(m.group(3)).split(","):
+        for part in value.split(","):
             bits = part.strip().split(None, 1)
             if bits:
-                candidates.append(" ".join([absolute(bits[0])] + bits[1:]))
-        return m.group(1) + m.group(2) + attr(", ".join(candidates)) + m.group(2)
+                candidates.append(" ".join([absolute(bits[0], False) or bits[0]] + bits[1:]))
+        return ", ".join(candidates)
 
-    return TAG.sub(lambda t: SRCSET_ATTR.sub(fix_set, URL_ATTR.sub(fix, t.group(0))), fragment)
+    def fix(tag: str) -> str:
+        name = TAG_NAME.match(tag)
+        link = name.group(1).lower() in LINK_TAGS
+        out, pos = [tag[:name.end()]], name.end()
+        while True:
+            a = ATTRIBUTE.match(tag, pos)
+            if not a:
+                break
+            pos = a.end()
+            key = (a.group(2) or "").lower()
+            raw = next((v for v in a.group(3, 4, 5) if v is not None), None)
+            if raw is None or (key not in URL_ATTRS and key != "srcset"):
+                out.append(a.group(0))
+                continue
+            value = html.unescape(raw)
+            fixed = source_set(value) if key == "srcset" else absolute(value, link and key == "href")
+            if fixed is None:
+                out.append(a.group(0))
+                continue
+            quote = "'" if a.group(4) is not None else '"'
+            out.append(a.group(1) + quote + attr(fixed) + quote)
+        return "".join(out) + tag[pos:]
+
+    return TAG.sub(lambda t: fix(t.group(0)), fragment)
 
 
 def image_url(post: Post) -> str:
-    """The share image's absolute address: the post's own image, else the site's default."""
+    """The share image's absolute address: the post's own image, else the site's default. A name as a Mac saves a
+    screenshot ("Screenshot 2026-12-05 at 10.30.12.png") is percent-encoded, since a space is not allowed in an
+    address; one already encoded (%20) is kept."""
     if not post.image:
         return config.SITE + config.DEFAULT_IMAGE
-    if ABSOLUTE.match(post.image):
-        return post.image
-    return urljoin(post.url, post.image)
+    image = quote(post.image.strip(), safe=URL_SAFE)
+    return image if ABSOLUTE.match(image) else urljoin(post.url, image)
 
 
 # ----- nav -----
 
 def nav(current: Optional[str]) -> str:
-    """The site nav. `current` is HOME, BLOG or None (a post: blog stays a link)."""
+    """The site nav. `current` is HOME or BLOG (that item is plain text, the current page), POST (blog stays a
+    link, marked current: the post is in it) or None (the 404 page: nothing is current)."""
     items = []
     for key, href in ((HOME, "/"), (BLOG, f"/{config.OUTPUT_DIR}/")):
         if key == current:
             items.append(f'<strong aria-current="page">{key}</strong>')
+        elif current == POST and key == BLOG:
+            items.append(f'<a href="{href}" aria-current="true">{key}</a>')
         else:
             items.append(f'<a href="{href}">{key}</a>')
     return '<nav id="nav" aria-label="Site">' + '<span class="sep" aria-hidden="true"> · </span>'.join(items) + "</nav>"
@@ -178,7 +215,7 @@ def post_page(post: Post, body: str, share_size: Optional[Tuple[int, int]]) -> s
         modified=iso_datetime(post.updated),
         json_ld=json_ld(data),
         css=_css("page.css", "nav.css"),
-        nav=nav(None),
+        nav=nav(POST),
         date_iso=post.date.isoformat(),
         date_text=format_date(post.date),
         updated_text=updated,
@@ -189,7 +226,6 @@ def post_page(post: Post, body: str, share_size: Optional[Tuple[int, int]]) -> s
 
 
 def _mail_subject(subject: str) -> str:
-    from urllib.parse import quote
     return quote(subject, safe="")
 
 

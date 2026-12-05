@@ -212,7 +212,7 @@ class WithPosts(Site):
         self.assertIn('<strong aria-current="page">blog</strong>', self.page("blog/index.html"))
         post_page = self.page("blog/newer/index.html")
         self.assertIn('<a href="/">home</a>', post_page)
-        self.assertIn('<a href="/blog/">blog</a>', post_page)
+        self.assertIn('<a href="/blog/" aria-current="true">blog</a>', post_page)
         self.assertNotIn('aria-current="page"', post_page)
 
     def test_404_page_has_the_nav(self):
@@ -922,6 +922,161 @@ class WhatGitCommits(Site):
         self.assertEqual(code, 1)
         self.run_printed(err)
         self.assertEqual(self.run_cli("--check")[0], 0)
+
+
+from blog.pages import absolutize  # noqa: E402
+
+
+class FeedAddresses(Site):
+    """The feed and the Substack teaser are read away from the site, so every address in them is absolute."""
+
+    BASE = "https://vineetneo.com/blog/a/"
+
+    def built(self, body):
+        self.write("a", post(body=body))
+        out = build(self.root)
+        return (out.files["blog/a/index.html"].decode(), out.files["blog/feed.xml"].decode(),
+                out.teasers["a-substack.html"].decode())
+
+    def test_unquoted_addresses_become_absolute(self):
+        self.asset("a", "pic.jpg", png(10, 10))
+        page, feed, teaser = self.built(
+            '<figure><img src=pic.jpg alt="unquoted" srcset=pic.jpg></figure>\n\n'
+            '<figure><a href=pic.jpg?v=2 title=x>full size</a></figure>\n\n'
+            '<video poster=pic.jpg src=pic.jpg></video>')
+        pic = self.BASE + "pic.jpg"
+        for name, text in (("feed", feed), ("teaser", teaser)):
+            with self.subTest(name):
+                self.assertIn(f'<img src="{pic}" alt="unquoted" srcset="{pic}">', text)
+                self.assertIn(f'<a href="{pic}?v=2" title=x>full size</a>', text)
+                self.assertIn(f'<video poster="{pic}" src="{pic}"></video>', text)
+                self.assertNotIn("=pic.jpg", text)
+        self.assertIn("<img src=pic.jpg alt=", page)
+
+    def test_absolutize_reads_unquoted_values_whole(self):
+        self.assertEqual(absolutize('<img src=chart.png alt=x><a href=p?a=b&amp;c=d>y</a>', self.BASE),
+                         f'<img src="{self.BASE}chart.png" alt=x><a href="{self.BASE}p?a=b&amp;c=d">y</a>')
+        self.assertEqual(absolutize("<img src=chart.png/>", self.BASE), f'<img src="{self.BASE}chart.png/">')
+
+    def test_attribute_values_are_not_read_as_attributes(self):
+        for tag in ('<img alt="set src=x here" src="pic.png">', "<img alt='say src=\"x\"' src=pic.png>",
+                    '<a title="href=x" href=p.html>'):
+            with self.subTest(tag):
+                fixed = absolutize(tag, self.BASE)
+                self.assertEqual(fixed.count(self.BASE), 1, fixed)
+                self.assertEqual(fixed.replace(self.BASE, ""), tag.replace("=pic.png", '="pic.png"')
+                                 .replace("=p.html", '="p.html"'))
+
+    def test_absolute_addresses_are_left_alone(self):
+        for tag in ('<a href=https://x.com/a>', '<img src="//cdn.example/p.png">', "<a href='mailto:a@b.c'>"):
+            with self.subTest(tag):
+                self.assertEqual(absolutize(tag, self.BASE), tag)
+
+    def test_section_links_point_at_the_post(self):
+        page, feed, teaser = self.built("See [the notes](#notes) below.\n\nTwo.\n\nThree.\n\nFour.\n\n## Notes\n\nText.")
+        self.assertNotIn('id="notes"', teaser)
+        for name, text in (("feed", feed), ("teaser", teaser)):
+            with self.subTest(name):
+                self.assertIn(f'<a href="{self.BASE}#notes">the notes</a>', text)
+        self.assertIn('<a href="#notes">the notes</a>', page)
+
+    def test_fragments_outside_links_stay_in_the_document(self):
+        svg = '<svg><use href="#icon"></use><use xlink:href="#icon"></use></svg>'
+        self.assertEqual(absolutize(svg, self.BASE), svg)
+        self.assertEqual(absolutize('<area href="#x">', self.BASE), f'<area href="{self.BASE}#x">')
+
+
+class ShareImageAddress(Site):
+    BASE = "https://vineetneo.com/blog/a/"
+    URL = BASE + "Screenshot%202026-12-05%20at%2010.30.12.png"
+
+    def share(self, value, name="Screenshot 2026-12-05 at 10.30.12.png"):
+        self.write("a", post(extra=f"image: {value}\n"))
+        self.asset("a", name, png(1200, 630))
+        page = build(self.root).files["blog/a/index.html"].decode()
+        data = json.loads(re.search(r'ld\+json">(.*?)</script>', page, re.S).group(1))
+        return meta(page, "og:image"), data["image"]
+
+    def test_a_name_with_spaces_is_percent_encoded(self):
+        self.assertEqual(self.share("Screenshot 2026-12-05 at 10.30.12.png"), (self.URL, self.URL))
+
+    def test_an_encoded_name_is_kept(self):
+        self.assertEqual(self.share("Screenshot%202026-12-05%20at%2010.30.12.png"), (self.URL, self.URL))
+
+    def test_a_plain_name_is_unchanged(self):
+        self.assertEqual(self.share("cover.png", "cover.png"), (self.BASE + "cover.png",) * 2)
+
+    def test_an_address_elsewhere_is_encoded_too(self):
+        url = "https://example.com/My pic.png?w=1200&h=630"
+        self.assertEqual(self.share(url), ("https://example.com/My%20pic.png?w=1200&h=630",) * 2)
+
+
+class Accessibility(Site):
+    TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
+
+    def css(self, name):
+        return (self.TEMPLATES / name).read_text(encoding="utf-8")
+
+    def pages(self):
+        """Every page the build writes from a template, with posts, and the 404 page without any."""
+        built = {"404.html (no posts)": build(self.root).files["404.html"].decode()}
+        self.three_posts()
+        files = build(self.root).files
+        for path in ("404.html", "blog/index.html", "blog/newer/index.html"):
+            built[path] = files[path].decode()
+        return built
+
+    def test_stacked_nav_links_are_24px_apart(self):
+        """From 800px the two links stand one above the other: each line 24px tall (WCAG 2.5.8)."""
+        wide = re.search(r"@media\(min-width:800px\)\{(.*)\}\s*$", self.css("nav.css"), re.S).group(1)
+        rule = re.search(r"#nav\{([^}]*)\}", wide).group(1)
+        self.assertIn("line-height:24px", rule.split(";"))
+
+    def test_every_page_has_one_main_holding_the_h1(self):
+        for path, page in self.pages().items():
+            with self.subTest(path):
+                self.assertEqual(page.count("<main"), 1)
+                self.assertEqual(page.count("</main>"), 1)
+                main = page[page.index("<main"):page.index("</main>")]
+                self.assertIn("<h1>", main)
+                self.assertNotIn('id="nav"', main)
+                self.assertNotIn('class="site"', main)
+
+    def test_keyboard_focus_looks_like_hover_with_a_dotted_ring(self):
+        css = self.css("page.css")
+        focus = "a:focus-visible{background:#ff91a4;color:#111;text-decoration:none;outline:1px dotted #111}"
+        # A link's own outline does not go around a block picture inside it (.post img is
+        # display:block), so the same dotted ring is drawn on the picture.
+        picture = ".post a:focus-visible img{outline:1px dotted #111;outline-offset:2px}"
+        lines = css.splitlines()
+        self.assertIn(focus, lines)
+        self.assertIn(picture, lines)
+        self.assertLess(css.index("a:hover{"), css.index(focus))
+        for path, page in self.pages().items():
+            with self.subTest(path):
+                self.assertIn(focus, page)
+                self.assertIn(picture, page)
+
+    def test_a_linked_picture_in_a_post_is_a_block_image_inside_the_link(self):
+        """The case the picture's ring is for: Markdown's [![alt](pic)](url) gives <a><img></a>."""
+        self.write("linked", post(body="[![A drone](pic.png)](https://example.com/)"))
+        self.asset("linked", "pic.png", png(384, 216))
+        page = build(self.root).files["blog/linked/index.html"].decode()
+        self.assertIn('<a href="https://example.com/"><img src="pic.png" alt="A drone" width="384" height="216"></a>',
+                      page)
+        self.assertIn(".post img{display:block;", self.css("page.css"))
+
+    def test_a_post_marks_the_blog_link_current(self):
+        pages = self.pages()
+        self.assertIn('<a href="/blog/" aria-current="true">blog</a>', pages["blog/newer/index.html"])
+        self.assertIn('<a href="/">home</a>', pages["blog/newer/index.html"])
+        self.assertIn('<a href="/blog/">blog</a>', pages["404.html"])
+        self.assertNotIn("aria-current", re.search(r"<nav .*?</nav>", pages["404.html"]).group(0))
+
+    def test_only_the_plain_text_current_item_is_black(self):
+        css = self.css("nav.css")
+        self.assertIn("#nav strong[aria-current]{color:#111}", css)
+        self.assertNotIn("#nav [aria-current]{color", css)
 
 
 if __name__ == "__main__":
