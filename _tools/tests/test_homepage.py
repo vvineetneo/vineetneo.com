@@ -337,9 +337,9 @@ class Focus(unittest.TestCase):
 
     def test_a_picture_link_gets_a_ring_not_a_fill(self):
         """Links that hold a picture drop the pink fill on hover; under keyboard focus they drop it too and get a solid
-        ring around the picture. Every class of link that holds a picture is in both rules."""
+        ring around the picture. Every class of link that holds a picture is in both rules, a new one too."""
         classes = {c for link in homepage().picture_links for c in link}
-        self.assertEqual(classes, {"zoom", "shot", "tw"})
+        self.assertTrue(classes, "no picture links found")
         for c in classes:
             self.assertEqual(rule(f"a.{c}:hover"), {"background": "none"})
             self.assertEqual(rule(f"a.{c}:focus-visible"),
