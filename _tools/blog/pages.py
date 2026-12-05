@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 from string import Template
 from typing import Dict, List, Optional, Sequence, Tuple
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 from . import config
 from .posts import Post
@@ -30,6 +30,8 @@ URL_ATTRS = {"src", "href", "poster", "xlink:href"}
 LINK_TAGS = {"a", "area"}
 ABSOLUTE = re.compile(r"^([a-z][a-z0-9+.-]*:|//|#)", re.I)
 LEAVES = re.compile(r"^([a-z][a-z0-9+.-]*:|//)", re.I)
+# What quote() keeps in an address it encodes: the reserved characters and "%", so nothing is encoded twice.
+URL_SAFE = "/:?#[]@!$&'()*+,;=%~"
 
 NAV_CSS_START, NAV_CSS_END = "<!-- nav-css -->", "<!-- /nav-css -->"
 NAV_START, NAV_END = "<!-- nav -->", "<!-- /nav -->"
@@ -126,12 +128,13 @@ def absolutize(fragment: str, base: str) -> str:
 
 
 def image_url(post: Post) -> str:
-    """The share image's absolute address: the post's own image, else the site's default."""
+    """The share image's absolute address: the post's own image, else the site's default. A name as a Mac saves a
+    screenshot ("Screenshot 2026-12-05 at 10.30.12.png") is percent-encoded, since a space is not allowed in an
+    address; one already encoded (%20) is kept."""
     if not post.image:
         return config.SITE + config.DEFAULT_IMAGE
-    if ABSOLUTE.match(post.image):
-        return post.image
-    return urljoin(post.url, post.image)
+    image = quote(post.image.strip(), safe=URL_SAFE)
+    return image if ABSOLUTE.match(image) else urljoin(post.url, image)
 
 
 # ----- nav -----
@@ -219,7 +222,6 @@ def post_page(post: Post, body: str, share_size: Optional[Tuple[int, int]]) -> s
 
 
 def _mail_subject(subject: str) -> str:
-    from urllib.parse import quote
     return quote(subject, safe="")
 
 

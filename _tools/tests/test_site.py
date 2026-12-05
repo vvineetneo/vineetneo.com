@@ -584,5 +584,30 @@ class FeedAddresses(Site):
         self.assertEqual(absolutize('<area href="#x">', self.BASE), f'<area href="{self.BASE}#x">')
 
 
+class ShareImageAddress(Site):
+    BASE = "https://vineetneo.com/blog/a/"
+    URL = BASE + "Screenshot%202026-12-05%20at%2010.30.12.png"
+
+    def share(self, value, name="Screenshot 2026-12-05 at 10.30.12.png"):
+        self.write("a", post(extra=f"image: {value}\n"))
+        self.asset("a", name, png(1200, 630))
+        page = build(self.root).files["blog/a/index.html"].decode()
+        data = json.loads(re.search(r'ld\+json">(.*?)</script>', page, re.S).group(1))
+        return meta(page, "og:image"), data["image"]
+
+    def test_a_name_with_spaces_is_percent_encoded(self):
+        self.assertEqual(self.share("Screenshot 2026-12-05 at 10.30.12.png"), (self.URL, self.URL))
+
+    def test_an_encoded_name_is_kept(self):
+        self.assertEqual(self.share("Screenshot%202026-12-05%20at%2010.30.12.png"), (self.URL, self.URL))
+
+    def test_a_plain_name_is_unchanged(self):
+        self.assertEqual(self.share("cover.png", "cover.png"), (self.BASE + "cover.png",) * 2)
+
+    def test_an_address_elsewhere_is_encoded_too(self):
+        url = "https://example.com/My pic.png?w=1200&h=630"
+        self.assertEqual(self.share(url), ("https://example.com/My%20pic.png?w=1200&h=630",) * 2)
+
+
 if __name__ == "__main__":
     unittest.main()
