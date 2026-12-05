@@ -1,0 +1,5 @@
+#page{position:relative}
+#nav{margin:2px 0 0;font-size:13px}
+#nav [aria-current]{color:#111}
+#nav .sep{color:#666}
+@media(min-width:800px){#nav{position:absolute;top:0;right:100%;width:96px;margin:0 16px 0 0;padding-top:4px;text-align:right;line-height:1.75}#nav a,#nav [aria-current]{display:block}#nav .sep{display:none}}

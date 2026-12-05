@@ -1,0 +1,246 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from blog.markdown import MarkdownError, render  # noqa: E402
+
+
+def html(text):
+    return render(text).html
+
+
+class Paragraphs(unittest.TestCase):
+    def test_paragraphs_split_on_blank_lines(self):
+        self.assertEqual(html("One\ntwo.\n\nThree."), "<p>One\ntwo.</p>\n<p>Three.</p>")
+
+    def test_text_is_escaped(self):
+        self.assertEqual(html('a < b & "c" <script>x</script>'),
+                         '<p>a &lt; b &amp; "c" &lt;script&gt;x&lt;/script&gt;</p>')
+
+    def test_hard_breaks(self):
+        self.assertEqual(html("one  \ntwo\\\nthree"), "<p>one<br>\ntwo<br>\nthree</p>")
+
+    def test_empty_input(self):
+        self.assertEqual(html(""), "")
+        self.assertEqual(html("\n\n  \n"), "")
+
+    def test_windows_line_endings(self):
+        self.assertEqual(html("One\r\n\r\nTwo"), "<p>One</p>\n<p>Two</p>")
+
+
+class Inline(unittest.TestCase):
+    def test_bold_and_italic(self):
+        self.assertEqual(html("**bold** and *italic* and ***both***"),
+                         "<p><strong>bold</strong> and <em>italic</em> and <strong><em>both</em></strong></p>")
+
+    def test_lone_asterisks_stay(self):
+        self.assertEqual(html("2 * 3 * 4 and a*"), "<p>2 * 3 * 4 and a*</p>")
+
+    def test_code_span_is_literal(self):
+        self.assertEqual(html("Use `**not bold** <b>` here"),
+                         "<p>Use <code>**not bold** &lt;b&gt;</code> here</p>")
+
+    def test_link(self):
+        self.assertEqual(html("See [the *note*](https://example.com/a?b=1&c=2)."),
+                         '<p>See <a href="https://example.com/a?b=1&amp;c=2">the <em>note</em></a>.</p>')
+
+    def test_link_with_parentheses_in_url(self):
+        self.assertEqual(html("[w](https://en.wikipedia.org/wiki/Paan_(food))"),
+                         '<p><a href="https://en.wikipedia.org/wiki/Paan_(food)">w</a></p>')
+
+    def test_image(self):
+        self.assertEqual(html('![A "jar" of beads](jar.jpg)'),
+                         '<p><img src="jar.jpg" alt="A &quot;jar&quot; of beads"></p>')
+
+    def test_image_needs_alt(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render("Text\n\n![](jar.jpg)")
+        self.assertEqual(caught.exception.line, 3)
+
+    def test_javascript_urls_are_refused(self):
+        for bad in ("[x](javascript:alert(1))", "[x]( JavaScript:alert(1))", "![x](vbscript:y)", "[x](data:text/html,1)"):
+            with self.assertRaises(MarkdownError, msg=bad):
+                render(bad)
+
+    def test_links_and_images_are_reported(self):
+        out = render("[a](/blog/x/) ![b](pic.png)\n\n[c](https://x.com)")
+        self.assertEqual(out.links, [("/blog/x/", 1), ("https://x.com", 3)])
+        self.assertEqual(out.images, [("pic.png", 1)])
+
+
+class Headings(unittest.TestCase):
+    def test_levels_two_to_four(self):
+        self.assertEqual(html("## Two\n### Three\n#### Four"),
+                         '<h2 id="two">Two</h2>\n<h3 id="three">Three</h3>\n<h4 id="four">Four</h4>')
+
+    def test_ids_are_unique(self):
+        self.assertEqual(html("## Mint, clove\n\n## Mint clove"),
+                         '<h2 id="mint-clove">Mint, clove</h2>\n<h2 id="mint-clove-2">Mint clove</h2>')
+
+    def test_reserved_ids_are_avoided(self):
+        self.assertEqual(html("## Page\n\n## Nav"), '<h2 id="page-2">Page</h2>\n<h2 id="nav-2">Nav</h2>')
+
+    def test_heading_with_inline_markup(self):
+        self.assertEqual(html("## The *quiet* kings"), '<h2 id="the-quiet-kings">The <em>quiet</em> kings</h2>')
+
+    def test_heading_without_letters_gets_an_id(self):
+        self.assertEqual(html("## ₹"), '<h2 id="section">₹</h2>')
+
+    def test_h1_is_refused(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render("Intro\n\n# Title")
+        self.assertEqual(caught.exception.line, 3)
+
+    def test_h5_is_refused(self):
+        with self.assertRaises(MarkdownError):
+            render("##### Too deep")
+
+    def test_hash_without_space_is_text(self):
+        self.assertEqual(html("#hashtag"), "<p>#hashtag</p>")
+
+
+class Blocks(unittest.TestCase):
+    def test_lists(self):
+        self.assertEqual(html("- one\n- two\n  continued\n\n1. first\n2. second"),
+                         "<ul>\n<li>one</li>\n<li>two\ncontinued</li>\n</ul>\n<ol>\n<li>first</li>\n<li>second</li>\n</ol>")
+
+    def test_ordered_list_keeps_its_start(self):
+        self.assertEqual(html("3. three\n4. four"), '<ol start="3">\n<li>three</li>\n<li>four</li>\n</ol>')
+
+    def test_list_after_paragraph(self):
+        self.assertEqual(html("Intro:\n- a\n- b"), "<p>Intro:</p>\n<ul>\n<li>a</li>\n<li>b</li>\n</ul>")
+
+    def test_blockquote(self):
+        self.assertEqual(html("> **Exhibit 1.** Three levers.\n> Second line.\n>\n> New paragraph."),
+                         "<blockquote>\n<p><strong>Exhibit 1.</strong> Three levers.\nSecond line.</p>\n"
+                         "<p>New paragraph.</p>\n</blockquote>")
+
+    def test_fenced_code_is_escaped(self):
+        self.assertEqual(html("```python\nif a < b:\n    print('**x**')\n```"),
+                         "<pre><code class=\"language-python\">if a &lt; b:\n    print('**x**')</code></pre>")
+
+    def test_unclosed_fence_is_refused(self):
+        with self.assertRaises(MarkdownError):
+            render("```\ncode")
+        with self.assertRaises(MarkdownError) as caught:
+            render("`" * 500 + "\ncode")
+        self.assertLess(len(str(caught.exception)), 120)
+
+    def test_rule(self):
+        self.assertEqual(html("One\n\n---\n\nTwo"), "<p>One</p>\n<hr>\n<p>Two</p>")
+
+    def test_raw_html_block_passes_through(self):
+        table = '<table>\n<tr><td>a & b</td></tr>\n</table>'
+        self.assertEqual(html("Before\n\n" + table + "\n\nAfter"), "<p>Before</p>\n" + table + "\n<p>After</p>")
+
+    def test_raw_html_urls_are_reported(self):
+        out = render('<figure><img src="a.png" alt="a"><a href="/x/">x</a></figure>')
+        self.assertEqual(out.images, [("a.png", 1)])
+        self.assertEqual(out.links, [("/x/", 1)])
+
+    def test_inline_html_is_escaped(self):
+        self.assertEqual(html("A <span>span</span>"), "<p>A &lt;span&gt;span&lt;/span&gt;</p>")
+
+
+class More(unittest.TestCase):
+    def test_more_marker_sets_the_cut(self):
+        out = render("One\n\nTwo\n\n<!--more-->\n\nThree")
+        self.assertEqual(out.more, 2)
+        self.assertEqual(out.html, "<p>One</p>\n<p>Two</p>\n<p>Three</p>")
+        self.assertEqual(len(out.blocks), 3)
+
+    def test_no_marker(self):
+        self.assertIsNone(render("One").more)
+
+
+
+class ReviewFixes(unittest.TestCase):
+    """Defects found by the review of 2026-12-05, each pinned by a test."""
+
+    def test_comment_spanning_a_blank_line_stays_one_block(self):
+        self.assertEqual(html("Intro.\n\n<!--\nOld paragraph.\n\nAnother old paragraph.\n-->\n\nReal paragraph."),
+                         "<p>Intro.</p>\n<!--\nOld paragraph.\n\nAnother old paragraph.\n-->\n<p>Real paragraph.</p>")
+
+    def test_comment_inside_a_tag_block_spanning_a_blank_line(self):
+        self.assertEqual(html("<div>\n<!--\n\nx\n-->\n</div>\n\nAfter."), "<div>\n<!--\n\nx\n-->\n</div>\n<p>After.</p>")
+
+    def test_one_line_comment_is_unchanged(self):
+        self.assertEqual(html("<!-- note -->\n\nText"), "<!-- note -->\n<p>Text</p>")
+
+    def test_unclosed_comment_is_refused(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render("A\n\n<!--\n\nnever")
+        self.assertEqual(caught.exception.line, 3)
+
+    def test_more_right_under_a_raw_block(self):
+        out = render("One.\n\n<figure>x</figure>\n<!--more-->\n\nTwo.")
+        self.assertEqual(out.more, 2)
+        self.assertEqual(out.html, "<p>One.</p>\n<figure>x</figure>\n<p>Two.</p>")
+
+    def test_more_inside_a_raw_block_is_refused(self):
+        with self.assertRaises(MarkdownError):
+            render("<div>\n<!--more-->\n</div>")
+
+    def test_fence_with_any_info_string(self):
+        self.assertEqual(html("```c#\nvar a = 1;\n```\n\nProse.\n\n```js title=app.js\nlet b;\n```"),
+                         '<pre><code class="language-c#">var a = 1;</code></pre>\n<p>Prose.</p>\n'
+                         '<pre><code class="language-js">let b;</code></pre>')
+
+    def test_backtick_fence_info_cannot_hold_backticks(self):
+        self.assertEqual(html("```a`b```"), "<p><code>a`b</code></p>")
+
+    def test_emphasis_across_a_soft_line_break(self):
+        self.assertEqual(html("This is **a very important\npoint** and *an aside\nthat wraps*."),
+                         "<p>This is <strong>a very important\npoint</strong> and <em>an aside\nthat wraps</em>.</p>")
+
+    def test_code_span_in_alt_and_url_stays_plain_text(self):
+        self.assertEqual(html('![The `"quiet"` setting](a.jpg)'),
+                         '<p><img src="a.jpg" alt="The `&quot;quiet&quot;` setting"></p>')
+        out = render("[a](/blog/`x`/)")
+        self.assertEqual(out.html, '<p><a href="/blog/`x`/">a</a></p>')
+        self.assertEqual(out.links, [("/blog/`x`/", 1)])
+
+    def test_heading_ending_in_an_attached_hash(self):
+        self.assertEqual(html("## Learning C#"), '<h2 id="learning-c">Learning C#</h2>')
+        self.assertEqual(html("## Closed ##"), '<h2 id="closed">Closed</h2>')
+
+    def test_indented_continuation_starting_with_a_number(self):
+        self.assertEqual(html("- The year was\n  1984. It was cold.\n- Next item"),
+                         "<ul>\n<li>The year was\n1984. It was cold.</li>\n<li>Next item</li>\n</ul>")
+
+    def test_code_spans_use_whole_backtick_runs(self):
+        self.assertEqual(html("Type ``` on its own line, then `code`."),
+                         "<p>Type ``` on its own line, then <code>code</code>.</p>")
+        self.assertEqual(html("`a``b`"), "<p><code>a``b</code></p>")
+
+    def test_long_backtick_run_is_fast(self):
+        import time
+        start = time.perf_counter()
+        render("Text " + "`" * 10000 + " x")
+        self.assertLess(time.perf_counter() - start, 1.0)
+
+    def test_errors_and_links_report_their_own_line(self):
+        out = render("First line\nsecond [x](missing.html) line")
+        self.assertEqual(out.links, [("missing.html", 2)])
+        with self.assertRaises(MarkdownError) as caught:
+            render("Words\nmore words\n![](a.jpg)")
+        self.assertEqual(caught.exception.line, 3)
+
+    def test_more_block_tags(self):
+        for tag in ("figcaption", "li", "tr", "tbody", "summary", "dt"):
+            self.assertEqual(html(f"<{tag}>x</{tag}>"), f"<{tag}>x</{tag}>", tag)
+
+    def test_heading_ids_skip_ids_written_in_raw_html(self):
+        self.assertEqual(html('## Results\n\n<div id="results">x</div>'),
+                         '<h2 id="results-2">Results</h2>\n<div id="results">x</div>')
+
+    def test_raw_html_urls_unquoted_and_srcset(self):
+        self.assertEqual(render('<figure><img src=a.png alt="a"></figure>').images, [("a.png", 1)])
+        out = render('<picture><source srcset="a.webp 1x, b.webp 2x"><img src="c.png" alt="c"></picture>')
+        self.assertEqual(out.images, [("a.webp", 1), ("b.webp", 1), ("c.png", 1)])
+
+
+if __name__ == "__main__":
+    unittest.main()

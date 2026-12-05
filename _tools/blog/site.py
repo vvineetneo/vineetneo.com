@@ -1,0 +1,186 @@
+"""Assemble the whole blog in memory: {path relative to the site root: bytes}. Nothing here touches the disk but
+reads, so the CLI can write the result or compare it (--check)."""
+
+from __future__ import annotations
+
+import html
+import os
+import re
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+from typing import Dict, List, Optional, Set, Tuple
+from urllib.parse import unquote, urljoin, urlsplit
+
+from . import config, pages
+from .images import image_size
+from .posts import IGNORED_FILES, BuildError, Post, load_posts
+
+SKIP_SCHEMES = re.compile(r"^([a-z][a-z0-9+.-]*:|//)", re.I)
+OUR_IMG = re.compile(r'<img src="([^"]*)" alt="([^"]*)">')
+
+
+@dataclass
+class Outputs:
+    files: Dict[str, bytes]
+    teasers: Dict[str, bytes] = field(default_factory=dict)
+    posts: List[Post] = field(default_factory=list)
+
+
+def _site_path(post: Post, url: str) -> Optional[str]:
+    """The site path a link or image points at (no query or fragment), or None when it leaves the site."""
+    if SKIP_SCHEMES.match(url.strip()) or url.startswith("#"):
+        return None
+    joined = urljoin(post.path, html.unescape(url.strip()))
+    return unquote(urlsplit(joined).path)
+
+
+def publishable(rel: str) -> bool:
+    """False for a path GitHub Pages' Jekyll never publishes: a part starting with _ . # or ~, or ending in ~."""
+    return not any(part[:1] in "_.#~" or part.endswith("~") for part in PurePosixPath(rel).parts)
+
+
+def exact_file(root: Path, rel: str) -> bool:
+    """True when rel names a file with every part in its exact case (a Mac's disk ignores case; GitHub does not)."""
+    folder = root
+    for part in PurePosixPath(rel).parts:
+        try:
+            if part not in os.listdir(folder):
+                return False
+        except OSError:
+            return False
+        folder = folder / part
+    return folder.is_file()
+
+
+class _Published:
+    """Which files outside blog/ will be on the live site: those git would commit (tracked, or new and not
+    ignored), in their exact case. Outside a git repository, every publishable file on disk counts."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self.git: Optional[Set[str]] = None
+        try:
+            done = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+                                  cwd=root, capture_output=True)
+        except OSError:
+            return
+        if done.returncode == 0:
+            self.git = {name for name in done.stdout.decode("utf-8", "surrogateescape").split("\0") if name}
+
+    def __call__(self, rel: str) -> bool:
+        if self.git is not None:
+            return rel in self.git and (self.root / rel).is_file()
+        return exact_file(self.root, rel)
+
+
+def _target_exists(site_path: str, files: Dict[str, bytes], published) -> bool:
+    rel = site_path.lstrip("/")
+    if not rel:
+        candidates = ["index.html"]
+    elif site_path.endswith("/"):
+        candidates = [rel + "index.html"]
+    else:
+        candidates = [rel, rel + "/index.html"]
+    owned = config.OUTPUT_DIR + "/"
+    for candidate in candidates:
+        candidate = str(PurePosixPath(candidate))
+        if not publishable(candidate):
+            continue
+        if candidate in files:
+            return True
+        if (candidate.lower() + "/").startswith(owned):
+            continue  # blog/ on disk may be stale; only this build's output counts
+        if published(candidate):
+            return True
+    return False
+
+
+def _local_file(post: Post, root: Path, src: str) -> Optional[Path]:
+    """The file on disk behind an image: a post's pictures are read from _blog/, never from the built blog/."""
+    site_path = _site_path(post, src)
+    if site_path is None:
+        return None
+    prefix = f"/{config.OUTPUT_DIR}/"
+    if site_path.startswith(prefix):
+        slug, _, rest = site_path[len(prefix):].partition("/")
+        return root / config.SOURCE_DIR / slug / rest if rest else None
+    return root / site_path.lstrip("/")
+
+
+def _sized(body: str, post: Post, root: Path) -> str:
+    """Add width and height to the converter's own <img> tags, read from the files."""
+    def add(m):
+        path = _local_file(post, root, html.unescape(m.group(1)))
+        size = image_size(path) if path else None
+        if not size:
+            return m.group(0)
+        return f'<img src="{m.group(1)}" alt="{m.group(2)}" width="{size[0]}" height="{size[1]}">'
+    return OUR_IMG.sub(add, body)
+
+
+def build(root: Path, drafts: bool = False) -> Outputs:
+    """Every generated file for the site at `root`. Raises BuildError with every problem found."""
+    root = Path(root)
+    posts = load_posts(root, drafts=drafts)
+    files: Dict[str, bytes] = {}
+    problems: List[str] = []
+
+    for post in posts:
+        for asset in post.assets:
+            if asset == "index.html":
+                problems.append(f"{config.SOURCE_DIR}/{post.slug}/index.html: that name is the post's own page")
+                continue
+            if not publishable(asset):
+                problems.append(f"{config.SOURCE_DIR}/{post.slug}/{asset}: GitHub Pages will not publish a name "
+                                f"starting with _ . # or ~; rename it")
+                continue
+            files[f"{config.OUTPUT_DIR}/{post.slug}/{asset}"] = (root / config.SOURCE_DIR / post.slug / asset).read_bytes()
+
+    bodies: Dict[str, str] = {}
+    for post in posts:
+        bodies[post.slug] = _sized(post.rendered.html, post, root)
+    if posts:
+        files[f"{config.OUTPUT_DIR}/index.html"] = pages.archive_page(posts).encode()
+        files[f"{config.OUTPUT_DIR}/feed.xml"] = pages.feed([p for p in posts if not p.draft], bodies).encode()
+    for post in posts:
+        share = _local_file(post, root, post.image) if post.image else root / config.DEFAULT_IMAGE.lstrip("/")
+        files[f"{config.OUTPUT_DIR}/{post.slug}/index.html"] = pages.post_page(
+            post, bodies[post.slug], image_size(share) if share else None).encode()
+
+    published = _Published(root)
+    for post in posts:
+        name = post.source.name
+        refs: List[Tuple[str, int, str]] = [(u, n, "link") for u, n in post.rendered.links]
+        refs += [(u, n, "image") for u, n in post.rendered.images]
+        for url, line, kind in refs:
+            site_path = _site_path(post, url)
+            if site_path is not None and not _target_exists(site_path, files, published):
+                problems.append(f"{name}: line {post.body_line + line - 1}: the {kind} {url} points at nothing on the site")
+        if post.image:
+            site_path = _site_path(post, post.image)
+            if site_path is not None and not _target_exists(site_path, files, published):
+                problems.append(f"{name}: image: {post.image} points at nothing on the site")
+
+    if problems:
+        raise BuildError(problems)
+
+    public = [p for p in posts if not p.draft]
+    homepage = (root / "index.html").read_text(encoding="utf-8")
+    try:
+        files["index.html"] = pages.inject_nav(homepage, has_posts=bool(posts)).encode()
+    except ValueError as error:
+        raise BuildError([str(error)])
+    files["sitemap.xml"] = pages.sitemap(public).encode()
+    files["robots.txt"] = pages.robots().encode()
+
+    teasers = {f"{post.slug}-substack.html": pages.teaser(post).encode() for post in posts}
+    return Outputs(files=files, teasers=teasers, posts=posts)
+
+
+def owned_files(root: Path) -> Set[str]:
+    """Files on disk the build owns and may remove: everything under blog/."""
+    folder = Path(root) / config.OUTPUT_DIR
+    if not folder.is_dir():
+        return set()
+    return {p.relative_to(root).as_posix() for p in folder.rglob("*") if p.is_file() and p.name not in IGNORED_FILES}

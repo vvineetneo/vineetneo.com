@@ -1,0 +1,340 @@
+"""A small Markdown converter for the blog: the subset in _docs/specs/2026-12-05-blog-design.md, and nothing more.
+
+render(text) returns the HTML, the blocks it is made of (for the Substack teaser), where <!--more--> fell, and the
+links and images it found (for the build's checks). Anything it cannot read as Markdown is escaped, never passed
+through, except a raw HTML block: a line that opens a block-level tag or a comment, running to the next blank line
+(or, for a comment, to the line that closes it).
+"""
+
+from __future__ import annotations
+
+import html
+import re
+from dataclasses import dataclass, field
+from typing import List, Optional, Tuple
+
+RESERVED_IDS = {"page", "nav"}
+
+# CommonMark's block-level tags (its HTML block type 6), plus the media and graphics elements a post may need.
+BLOCK_TAGS = (
+    "address|article|aside|audio|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|"
+    "div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|"
+    "link|main|math|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|picture|pre|search|section|source|summary|"
+    "svg|table|tbody|td|tfoot|th|thead|title|tr|track|ul|video"
+)
+RAW_START = re.compile(r"^ {0,3}(<(?:" + BLOCK_TAGS + r")(?:[\s/>]|$)|</(?:" + BLOCK_TAGS + r")>|<!--)", re.I)
+MORE = re.compile(r"^ {0,3}<!--\s*more\s*-->\s*$", re.I)
+HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
+FENCE = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})[ \t]*(\S*)(?:[ \t].*)?$")
+RULE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+QUOTE = re.compile(r"^ {0,3}> ?(.*)$")
+BULLET = re.compile(r"^ {0,3}([-*+])[ \t]+(.*)$")
+ORDERED = re.compile(r"^ {0,3}(\d{1,9})([.)])[ \t]+(.*)$")
+INDENTED = re.compile(r"^(\s{2,}|\t)")
+RAW_URL = re.compile(r"""\b(srcset|src|href|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""", re.I)
+RAW_ID = re.compile(r"""\bid\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+
+URL = r"((?:[^()\s]|\([^()\s]*\))+)"
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
+IMAGE = re.compile(r"!\[([^\]]*)\]\(\s*" + URL + r"\s*\)")
+LINK = re.compile(r"\[([^\]]+)\]\(\s*" + URL + r"\s*\)")
+STRONG_EM = re.compile(r"\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*", re.S)
+STRONG = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", re.S)
+EM = re.compile(r"(?<![\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])", re.S)
+TOKEN = re.compile("\x00(\\d+)\x00")
+BREAK = "\x01"
+UNSAFE_SCHEME = re.compile(r"^\s*(javascript|vbscript|data)\s*:", re.I)
+
+
+class MarkdownError(ValueError):
+    def __init__(self, line: int, message: str):
+        super().__init__(f"line {line}: {message}")
+        self.line = line
+        self.message = message
+
+
+@dataclass
+class Rendered:
+    html: str
+    blocks: List[str]
+    more: Optional[int] = None
+    links: List[Tuple[str, int]] = field(default_factory=list)
+    images: List[Tuple[str, int]] = field(default_factory=list)
+
+
+def escape(text: str) -> str:
+    return html.escape(text, quote=False)
+
+
+def attr(text: str) -> str:
+    return html.escape(text, quote=True)
+
+
+class _Renderer:
+    def __init__(self):
+        self.ids = set(RESERVED_IDS)
+        self.links: List[Tuple[str, int]] = []
+        self.images: List[Tuple[str, int]] = []
+
+    # ----- inline -----
+
+    def inline(self, text: str, line: int) -> str:
+        """Inline Markdown for one block's text, whose first line is `line` (1-based)."""
+        stash: List[str] = []
+        source: List[str] = []
+
+        def keep(fragment: str, src: str) -> str:
+            stash.append(fragment)
+            source.append(src)
+            return f"\x00{len(stash) - 1}\x00"
+
+        def plain(s: str) -> str:
+            """The text as written, for an attribute: stashed fragments back to their source, no breaks."""
+            while TOKEN.search(s):
+                s = TOKEN.sub(lambda m: source[int(m.group(1))], s)
+            return s.replace(BREAK, "")
+
+        def line_of(m) -> int:
+            return line + plain(m.string[:m.start()]).count("\n")
+
+        text = CODE_SPAN.sub(lambda m: keep(f"<code>{escape(m.group(2).strip())}</code>", m.group(0)), text)
+
+        def image(m):
+            n = line_of(m)
+            alt, src = plain(m.group(1)).strip(), plain(m.group(2))
+            if not alt:
+                raise MarkdownError(n, f"the image {src} needs alt text: ![what it shows]({src})")
+            self.check_url(src, n)
+            self.images.append((src, n))
+            return keep(f'<img src="{attr(src)}" alt="{attr(alt)}">', m.group(0))
+
+        text = IMAGE.sub(image, text)
+
+        def link(m):
+            n = line_of(m)
+            label, href = m.group(1), plain(m.group(2))
+            self.check_url(href, n)
+            self.links.append((href, n))
+            return keep(f'<a href="{attr(href)}">{self.emphasis(label)}</a>', m.group(0))
+
+        text = LINK.sub(link, text)
+        text = self.emphasis(text)
+        while TOKEN.search(text):
+            text = TOKEN.sub(lambda m: stash[int(m.group(1))], text)
+        return text.replace(BREAK, "<br>")
+
+    @staticmethod
+    def emphasis(text: str) -> str:
+        text = escape(text)
+        text = STRONG_EM.sub(r"<strong><em>\1</em></strong>", text)
+        text = STRONG.sub(r"<strong>\1</strong>", text)
+        return EM.sub(r"<em>\1</em>", text)
+
+    @staticmethod
+    def check_url(url: str, line: int) -> None:
+        if UNSAFE_SCHEME.match(url):
+            raise MarkdownError(line, f"this address is not allowed: {url}")
+
+    # ----- blocks -----
+
+    def heading_id(self, inner_html: str) -> str:
+        plain = html.unescape(re.sub(r"<[^>]+>", "", inner_html)).lower()
+        base = re.sub(r"[^a-z0-9]+", "-", plain).strip("-") or "section"
+        candidate, n = base, 1
+        while candidate in self.ids:
+            n += 1
+            candidate = f"{base}-{n}"
+        self.ids.add(candidate)
+        return candidate
+
+    def paragraph(self, lines: List[Tuple[int, str]]) -> str:
+        parts = []
+        for i, (_, text) in enumerate(lines):
+            last = i == len(lines) - 1
+            text = text.strip() if last else text.lstrip()
+            if not last and text.endswith("  "):
+                text = text.rstrip() + BREAK
+            elif not last and text.endswith("\\"):
+                text = text[:-1] + BREAK
+            else:
+                text = text.rstrip()
+            parts.append(text)
+        return "<p>" + self.inline("\n".join(parts), lines[0][0]) + "</p>"
+
+    def raw_urls(self, text: str, line: int) -> None:
+        for m in RAW_URL.finditer(text):
+            name = m.group(1).lower()
+            value = next(g for g in m.groups()[1:] if g is not None)
+            urls = [c.split()[0] for c in value.split(",") if c.strip()] if name == "srcset" else [value]
+            for url in urls:
+                self.check_url(url, line)
+                (self.links if name == "href" else self.images).append((url, line))
+
+    def raw_block(self, lines: List[Tuple[int, str]], i: int) -> Tuple[str, int]:
+        """A raw HTML block from line i: to the next blank line, or past it while a comment is open."""
+        number = lines[i][0]
+        raw: List[str] = []
+        while i < len(lines) and lines[i][1].strip():
+            if MORE.match(lines[i][1]):
+                if i + 1 < len(lines) and lines[i + 1][1].strip():
+                    raise MarkdownError(lines[i][0], "<!--more--> goes on its own line, after an HTML block, "
+                                                     "not inside one")
+                break
+            raw.append(lines[i][1])
+            self.raw_urls(lines[i][1], lines[i][0])
+            i += 1
+            joined = "\n".join(raw)
+            if joined.rfind("<!--") > joined.rfind("-->"):
+                while i < len(lines) and "-->" not in lines[i][1]:
+                    raw.append(lines[i][1])
+                    i += 1
+                if i >= len(lines):
+                    raise MarkdownError(number, "this comment never closes: add --> after it")
+        return "\n".join(raw), i
+
+    def blocks(self, lines: List[Tuple[int, str]], top: bool) -> Tuple[List[str], Optional[int]]:
+        out: List[str] = []
+        more: Optional[int] = None
+        para: List[Tuple[int, str]] = []
+        i = 0
+
+        def flush():
+            if para:
+                out.append(self.paragraph(para))
+                para.clear()
+
+        while i < len(lines):
+            number, line = lines[i]
+            if not line.strip():
+                flush()
+                i += 1
+                continue
+
+            if MORE.match(line):
+                flush()
+                if not top:
+                    raise MarkdownError(number, "<!--more--> goes on its own line, outside quotes and lists")
+                if more is not None:
+                    raise MarkdownError(number, "<!--more--> appears twice")
+                more = len(out)
+                i += 1
+                continue
+
+            fence = FENCE.match(line)
+            if fence:
+                flush()
+                marker, lang = fence.group(1), fence.group(2)
+                closing = re.compile(r"^ {0,3}" + re.escape(marker[0]) + "{" + str(len(marker)) + r",}[ \t]*$")
+                body, i = [], i + 1
+                while i < len(lines) and not closing.match(lines[i][1]):
+                    body.append(lines[i][1])
+                    i += 1
+                if i >= len(lines):
+                    close = marker if len(marker) <= 5 else f"a line of {len(marker)} {marker[0]} characters"
+                    raise MarkdownError(number, f"this code block never closes: add {close} on a line of its own")
+                cls = f' class="language-{attr(lang)}"' if lang else ""
+                out.append(f"<pre><code{cls}>" + escape("\n".join(body)) + "</code></pre>")
+                i += 1
+                continue
+
+            heading = HEADING.match(line)
+            if heading:
+                flush()
+                level = len(heading.group(1))
+                if level == 1:
+                    raise MarkdownError(number, "a post's # heading is its title, set in the front matter; use ## here")
+                if level > 4:
+                    raise MarkdownError(number, "headings go to #### at most")
+                inner = self.inline((heading.group(2) or "").strip(), number)
+                if not inner:
+                    raise MarkdownError(number, "this heading is empty")
+                out.append(f'<h{level} id="{self.heading_id(inner)}">{inner}</h{level}>')
+                i += 1
+                continue
+
+            if RULE.match(line):
+                flush()
+                out.append("<hr>")
+                i += 1
+                continue
+
+            if QUOTE.match(line):
+                flush()
+                inner = []
+                while i < len(lines) and QUOTE.match(lines[i][1]):
+                    inner.append((lines[i][0], QUOTE.match(lines[i][1]).group(1)))
+                    i += 1
+                inner_blocks, _ = self.blocks(inner, top=False)
+                out.append("<blockquote>\n" + "\n".join(inner_blocks) + "\n</blockquote>")
+                continue
+
+            bullet, ordered = BULLET.match(line), ORDERED.match(line)
+            if bullet or (ordered and (not para or ordered.group(1) == "1")):
+                flush()
+                block, i = self.list_block(lines, i)
+                out.append(block)
+                continue
+
+            if RAW_START.match(line):
+                flush()
+                block, i = self.raw_block(lines, i)
+                out.append(block)
+                continue
+
+            para.append((number, line))
+            i += 1
+
+        flush()
+        return out, more
+
+    def list_block(self, lines: List[Tuple[int, str]], i: int) -> Tuple[str, int]:
+        def kind(text):
+            if BULLET.match(text):
+                return "ul"
+            m = ORDERED.match(text)
+            return ("ol", m.group(2)) if m else None
+
+        def interrupts(text):
+            """An indented line that opens a new item rather than continuing this one (CommonMark's rule)."""
+            m = ORDERED.match(text)
+            return bool(BULLET.match(text)) or bool(m and m.group(1) == "1")
+
+        first = lines[i][1]
+        this = kind(first)
+        items: List[List[Tuple[int, str]]] = []
+        start = ORDERED.match(first).group(1) if this != "ul" else None
+        while i < len(lines):
+            number, text = lines[i]
+            if not text.strip():
+                j = i + 1
+                while j < len(lines) and not lines[j][1].strip():
+                    j += 1
+                if j < len(lines) and kind(lines[j][1]) == this and not INDENTED.match(lines[j][1]):
+                    i = j
+                    continue
+                break
+            if items and INDENTED.match(text) and not interrupts(text):
+                items[-1].append((number, text))
+            elif kind(text) == this:
+                m = BULLET.match(text) or ORDERED.match(text)
+                items.append([(number, m.group(m.lastindex))])
+            else:
+                break
+            i += 1
+        tag = "ul" if this == "ul" else "ol"
+        opening = f'<ol start="{int(start)}">' if tag == "ol" and int(start) != 1 else f"<{tag}>"
+        rendered = [opening]
+        for item in items:
+            rendered.append("<li>" + self.paragraph(item)[3:-4] + "</li>")
+        rendered.append(f"</{tag}>")
+        return "\n".join(rendered), i
+
+
+def render(text: str) -> Rendered:
+    """Turn a post's Markdown body into HTML. Raises MarkdownError with a 1-based line number."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "").replace(BREAK, "")
+    lines = list(enumerate(text.split("\n"), start=1))
+    renderer = _Renderer()
+    renderer.ids.update(m.group(1) if m.group(1) is not None else m.group(2) for m in RAW_ID.finditer(text))
+    blocks, more = renderer.blocks(lines, top=True)
+    return Rendered("\n".join(blocks), blocks, more, renderer.links, renderer.images)

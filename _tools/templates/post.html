@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$head_title</title>
+<meta name="description" content="$description">
+<meta name="author" content="$author_attr">
+$robots<link rel="canonical" href="$url">
+<link rel="alternate" type="application/rss+xml" title="$author_attr" href="$feed_url">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="$author_attr">
+<meta property="og:title" content="$og_title">
+<meta property="og:description" content="$description">
+<meta property="og:url" content="$url">
+<meta property="og:image" content="$image_url">
+$image_size<meta property="og:image:alt" content="$image_alt">
+<meta property="article:published_time" content="$published">
+<meta property="article:modified_time" content="$modified">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@vineetneo">
+<script type="application/ld+json">$json_ld</script>
+<style>
+$css</style>
+</head>
+<body>
+<div id="page">
+
+<p class="site"><a href="/">$author</a></p>
+$nav
+<hr>
+
+<article>
+<h1>$title</h1>
+<p class="date"><time datetime="$date_iso">$date_text</time>$updated_text</p>
+<div class="post">
+$body
+</div>
+</article>
+
+<hr class="end">
+<p class="foot"><a href="$substack">Get new posts by email on Substack</a> · <a href="$reply">Reply by email</a></p>
+
+</div>
+</body>
+</html>

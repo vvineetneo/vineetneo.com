@@ -1,0 +1,305 @@
+"""Render the blog's pages and files from loaded posts. Every function is pure: same posts in, same bytes out."""
+
+from __future__ import annotations
+
+import datetime
+import email.utils
+import html
+import json
+import re
+from pathlib import Path
+from string import Template
+from typing import Dict, List, Optional, Sequence, Tuple
+from urllib.parse import urljoin
+
+from . import config
+from .posts import Post
+
+TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December")
+URL_ATTR = re.compile(r"""(\b(?:src|href|poster)\s*=\s*)(["'])(.*?)\2""", re.I)
+SRCSET_ATTR = re.compile(r"""(\bsrcset\s*=\s*)(["'])(.*?)\2""", re.I)
+# A whole start tag, stepping over quoted attribute values. Escaped text (code, prose) never holds a literal "<".
+TAG = re.compile(r"""<[A-Za-z][^\s/>]*(?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*/?>""")
+ABSOLUTE = re.compile(r"^([a-z][a-z0-9+.-]*:|//|#)", re.I)
+
+NAV_CSS_START, NAV_CSS_END = "<!-- nav-css -->", "<!-- /nav-css -->"
+NAV_START, NAV_END = "<!-- nav -->", "<!-- /nav -->"
+
+HOME, BLOG = "home", "blog"
+
+
+def _template(name: str) -> Template:
+    return Template((TEMPLATES / name).read_text(encoding="utf-8"))
+
+
+def _css(*names: str) -> str:
+    return "".join((TEMPLATES / n).read_text(encoding="utf-8") for n in names)
+
+
+def attr(text: str) -> str:
+    return html.escape(text, quote=True)
+
+
+def text(value: str) -> str:
+    return html.escape(value, quote=False)
+
+
+def format_date(day: datetime.date) -> str:
+    return f"{day.day} {MONTHS[day.month - 1]} {day.year}"
+
+
+def iso_datetime(day: datetime.date) -> str:
+    return f"{day.isoformat()}T00:00:00{config.TIME_ZONE}"
+
+
+def rfc822(day: datetime.date) -> str:
+    hours, minutes = config.TIME_ZONE[1:].split(":")
+    sign = 1 if config.TIME_ZONE[0] == "+" else -1
+    zone = datetime.timezone(sign * datetime.timedelta(hours=int(hours), minutes=int(minutes)))
+    return email.utils.format_datetime(datetime.datetime(day.year, day.month, day.day, tzinfo=zone))
+
+
+def json_ld(data: dict) -> str:
+    """JSON for a <script> element: no <, > or & at all, so nothing in a title can end or derail the element."""
+    text = json.dumps(data, ensure_ascii=False, indent=1)
+    return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
+def absolutize(fragment: str, base: str) -> str:
+    """Make every relative src, href, poster and srcset inside the fragment's tags absolute, for the feed and the
+    teaser. Text, code samples included, is left exactly as written."""
+    def absolute(url: str) -> str:
+        return url if ABSOLUTE.match(url.strip()) else urljoin(base, url)
+
+    def fix(m):
+        value = html.unescape(m.group(3))
+        if ABSOLUTE.match(value.strip()):
+            return m.group(0)
+        return m.group(1) + m.group(2) + attr(absolute(value)) + m.group(2)
+
+    def fix_set(m):
+        candidates = []
+        for part in html.unescape(m.group(3)).split(","):
+            bits = part.strip().split(None, 1)
+            if bits:
+                candidates.append(" ".join([absolute(bits[0])] + bits[1:]))
+        return m.group(1) + m.group(2) + attr(", ".join(candidates)) + m.group(2)
+
+    return TAG.sub(lambda t: SRCSET_ATTR.sub(fix_set, URL_ATTR.sub(fix, t.group(0))), fragment)
+
+
+def image_url(post: Post) -> str:
+    """The share image's absolute address: the post's own image, else the site's default."""
+    if not post.image:
+        return config.SITE + config.DEFAULT_IMAGE
+    if ABSOLUTE.match(post.image):
+        return post.image
+    return urljoin(post.url, post.image)
+
+
+# ----- nav -----
+
+def nav(current: Optional[str]) -> str:
+    """The site nav. `current` is HOME, BLOG or None (a post: blog stays a link)."""
+    items = []
+    for key, href in ((HOME, "/"), (BLOG, f"/{config.OUTPUT_DIR}/")):
+        if key == current:
+            items.append(f'<strong aria-current="page">{key}</strong>')
+        else:
+            items.append(f'<a href="{href}">{key}</a>')
+    return '<nav id="nav" aria-label="Site">' + '<span class="sep" aria-hidden="true"> · </span>'.join(items) + "</nav>"
+
+
+def _replace_region(page: str, start: str, end: str, content: str, name: str) -> str:
+    if page.count(start) != 1 or page.count(end) != 1 or page.index(start) > page.index(end):
+        raise ValueError(f"index.html needs exactly one {start} … {end} region (the {name})")
+    before, rest = page.split(start, 1)
+    _, after = rest.split(end, 1)
+    return before + start + content + end + after
+
+
+def inject_nav(homepage: str, has_posts: bool) -> str:
+    """The homepage with its two nav regions filled (posts exist) or emptied (none)."""
+    css = "\n<style>\n" + _css("nav.css") + "</style>\n" if has_posts else ""
+    bar = "\n" + nav(HOME) + "\n" if has_posts else ""
+    homepage = _replace_region(homepage, NAV_CSS_START, NAV_CSS_END, css, "nav's stylesheet")
+    return _replace_region(homepage, NAV_START, NAV_END, bar, "nav")
+
+
+# ----- pages -----
+
+def post_page(post: Post, body: str, share_size: Optional[Tuple[int, int]]) -> str:
+    image = image_url(post)
+    data = {
+        "@context": "https://schema.org",
+        "@type": "BlogPosting",
+        "headline": post.title,
+        "description": post.description,
+        "datePublished": iso_datetime(post.date),
+        "dateModified": iso_datetime(post.updated),
+        "url": post.url,
+        "mainEntityOfPage": {"@type": "WebPage", "@id": post.url},
+        "image": image,
+        "inLanguage": "en",
+        "author": {"@type": "Person", "name": config.AUTHOR, "url": config.SITE + "/", "sameAs": config.SAME_AS},
+        "publisher": {"@type": "Person", "name": config.AUTHOR, "url": config.SITE + "/"},
+    }
+    updated = (f' · updated <time datetime="{post.updated.isoformat()}">{format_date(post.updated)}</time>'
+               if post.updated != post.date else "")
+    size = (f'<meta property="og:image:width" content="{share_size[0]}">\n'
+            f'<meta property="og:image:height" content="{share_size[1]}">\n') if share_size else ""
+    return _template("post.html").substitute(
+        head_title=text(post.head_title),
+        description=attr(post.description),
+        author=text(config.AUTHOR),
+        robots='<meta name="robots" content="noindex">\n' if post.draft else "",
+        url=attr(post.url),
+        feed_url=attr(feed_url()),
+        title=text(post.title),
+        og_title=attr(post.title),
+        author_attr=attr(config.AUTHOR),
+        image_url=attr(image),
+        image_size=size,
+        image_alt=attr(post.title if post.image else "The AMOS tin shed in the early days"),
+        published=iso_datetime(post.date),
+        modified=iso_datetime(post.updated),
+        json_ld=json_ld(data),
+        css=_css("page.css", "nav.css"),
+        nav=nav(None),
+        date_iso=post.date.isoformat(),
+        date_text=format_date(post.date),
+        updated_text=updated,
+        body=body,
+        substack=attr(config.SUBSTACK),
+        reply=attr(f"mailto:{config.AUTHOR_EMAIL}?subject=" + _mail_subject(post.title)),
+    )
+
+
+def _mail_subject(subject: str) -> str:
+    from urllib.parse import quote
+    return quote(subject, safe="")
+
+
+def archive_url() -> str:
+    return f"{config.SITE}/{config.OUTPUT_DIR}/"
+
+
+def feed_path() -> str:
+    return f"/{config.OUTPUT_DIR}/feed.xml"
+
+
+def feed_url() -> str:
+    return config.SITE + feed_path()
+
+
+def archive_page(posts: Sequence[Post]) -> str:
+    years: Dict[int, List[Post]] = {}
+    for post in posts:
+        years.setdefault(post.date.year, []).append(post)
+    parts = []
+    for year in sorted(years, reverse=True):
+        rows = "\n".join(
+            f'<li><a href="{attr(p.path)}">{text(p.title)}</a> '
+            f'<span class="when">{format_date(p.date)}{" (draft)" if p.draft else ""}</span></li>'
+            for p in years[year])
+        parts.append(f"<h2>{year}</h2>\n<ul>\n{rows}\n</ul>")
+    data = {
+        "@context": "https://schema.org",
+        "@type": "Blog",
+        "name": f"{config.AUTHOR}'s blog",
+        "url": archive_url(),
+        "inLanguage": "en",
+        "author": {"@type": "Person", "name": config.AUTHOR, "url": config.SITE + "/", "sameAs": config.SAME_AS},
+    }
+    return _template("archive.html").substitute(
+        head_title=text("Blog" + config.TITLE_SUFFIX),
+        og_title=attr("Blog" + config.TITLE_SUFFIX),
+        description=attr(f"Posts by {config.AUTHOR}."),
+        author=text(config.AUTHOR),
+        author_attr=attr(config.AUTHOR),
+        url=attr(archive_url()),
+        feed_url=attr(feed_url()),
+        feed_path=attr(feed_path()),
+        image_url=attr(config.SITE + config.DEFAULT_IMAGE),
+        json_ld=json_ld(data),
+        css=_css("page.css", "nav.css"),
+        nav=nav(BLOG),
+        years="\n".join(parts),
+        substack=attr(config.SUBSTACK),
+    )
+
+
+# ----- files -----
+
+def _cdata(value: str) -> str:
+    return "<![CDATA[" + value.replace("]]>", "]]]]><![CDATA[>") + "]]>"
+
+
+def feed(posts: Sequence[Post], bodies: Dict[str, str]) -> str:
+    """RSS 2.0: the newest posts, full text, every address absolute."""
+    items = []
+    for post in posts[:config.FEED_SIZE]:
+        items.append(
+            "<item>\n"
+            f"<title>{attr(post.title)}</title>\n"
+            f"<link>{attr(post.url)}</link>\n"
+            f'<guid isPermaLink="true">{attr(post.url)}</guid>\n'
+            f"<pubDate>{rfc822(post.date)}</pubDate>\n"
+            f"<description>{attr(post.description)}</description>\n"
+            f"<content:encoded>{_cdata(absolutize(bodies[post.slug], post.url))}</content:encoded>\n"
+            "</item>")
+    newest = max((p.updated for p in posts), default=None)
+    built = f"<lastBuildDate>{rfc822(newest)}</lastBuildDate>\n" if newest else ""
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" '
+            'xmlns:content="http://purl.org/rss/1.0/modules/content/">\n'
+            "<channel>\n"
+            f"<title>{attr(config.AUTHOR)}</title>\n"
+            f"<link>{attr(archive_url())}</link>\n"
+            f"<description>{attr('Posts by ' + config.AUTHOR + '.')}</description>\n"
+            "<language>en</language>\n"
+            f'<atom:link href="{attr(feed_url())}" rel="self" type="application/rss+xml"/>\n'
+            f"{built}"
+            + "\n".join(items) + ("\n" if items else "") +
+            "</channel>\n</rss>\n")
+
+
+def sitemap(posts: Sequence[Post]) -> str:
+    entries = [f"<url><loc>{config.SITE}/</loc></url>"]
+    public = [p for p in posts if not p.draft]
+    if public:
+        newest = max(p.updated for p in public)
+        entries.append(f"<url><loc>{attr(archive_url())}</loc><lastmod>{newest.isoformat()}</lastmod></url>")
+        entries += [f"<url><loc>{attr(p.url)}</loc><lastmod>{p.updated.isoformat()}</lastmod></url>" for p in public]
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(entries) + "\n</urlset>\n")
+
+
+def robots() -> str:
+    return f"User-agent: *\nAllow: /\n\nSitemap: {config.SITE}/sitemap.xml\n"
+
+
+def teaser_blocks(post: Post) -> List[str]:
+    blocks = post.rendered.blocks
+    if post.rendered.more is not None:
+        return blocks[:post.rendered.more]
+    cut, paragraphs = [], 0
+    for block in blocks:
+        cut.append(block)
+        if block.startswith("<p>"):
+            paragraphs += 1
+            if paragraphs == config.TEASER_PARAGRAPHS:
+                break
+    return cut
+
+
+def teaser(post: Post) -> str:
+    blocks = "\n".join(teaser_blocks(post))
+    return _template("teaser.html").substitute(
+        title=text(post.title),
+        description=text(post.description),
+        blocks=absolutize(blocks, post.url),
+        url=attr(post.url),
+    )

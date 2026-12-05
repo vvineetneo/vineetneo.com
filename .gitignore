@@ -1,3 +1,5 @@
-archive/
-.claude/
+/archive/
+/.claude/
 .DS_Store
+_tools/out/
+__pycache__/

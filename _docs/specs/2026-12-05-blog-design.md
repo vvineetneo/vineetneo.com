@@ -16,10 +16,10 @@ its own decision later), comments, search, analytics, and changes to the homepag
 ### Nav (left, 2003 style)
 
 - One plain list of links, `home` and `blog`, shared by every page. The current page is plain text, not a link.
-- From 760px wide: the list hangs in the left margin, right-aligned against the 520px column, its first line level
+- From 800px wide: the list hangs in the left margin, right-aligned against the 520px column, its first line level
   with the name. The column does not move (`#page` becomes `position:relative`; the nav is absolutely positioned
   with `right:100%`).
-- Below 760px: one line under the name, above the pink rule: `home · blog`.
+- Below 800px: one line under the name, above the pink rule: `home · blog`.
 - **No posts, no nav.** While no published post exists, the nav is not rendered anywhere, the homepage looks exactly
   as it does today, and `/blog/` is not built. The nav appears on every page, the homepage included, with the first
   published post.
@@ -34,15 +34,16 @@ Under the list: "New posts by email on Substack" (link) and the RSS feed (link).
 
 The nav; the title (h1); the date; the body; then a rule and "Get new posts by email on Substack" and "Reply by
 email" (`mailto:vineetmaliakal@gmail.com?subject=<title>`). Body text 14px/1.75 (13px Verdana is the homepage's
-size; posts are for reading), 15px below 560px wide as the homepage does. Images full column width with their
-`width` and `height` set from the file. No drone cursor on blog pages.
+size; posts are for reading), 15px below 560px wide as the homepage does. Images never wider than the column (a small
+image keeps its own size), with `width` and `height` set from the file, as displayed (EXIF rotation applied). No drone cursor on blog pages.
 
 ## How a post is written
 
 - Source: `_blog/<slug>.md`. The slug is the file name: lowercase letters, digits and hyphens.
 - Front matter between `---` lines, `key: value` per line:
   - `title` (required), `date` (required, `YYYY-MM-DD`), `description` (required, 155 characters or fewer);
-  - `seo_title` (optional: the head's title when `<title> · Vineet Maliakal` would pass 60 characters);
+  - `seo_title` (optional: a shorter title for the head, which reads `<seo_title> · Vineet Maliakal`; for when
+    `<title> · Vineet Maliakal` would pass 60 characters);
   - `updated` (optional, `YYYY-MM-DD`), `image` (optional share image, a path inside the post's folder or under
     `/img/`), `draft` (optional, `true`).
 - Pictures and files for a post go in `_blog/<slug>/` and are copied to `blog/<slug>/`.
@@ -74,7 +75,7 @@ Headings get ids from their text, unique on the page.
 With no published post it writes `sitemap.xml` (the homepage only) and `robots.txt`, removes `blog/`, and empties
 the homepage's nav regions.
 
-Each post page's head: `<title>` (60 characters or fewer: `<title> · Vineet Maliakal`, or `seo_title`), meta
+Each post page's head: `<title>` (60 characters or fewer: `<seo_title or title> · Vineet Maliakal`), meta
 description, canonical `https://vineetneo.com/blog/<slug>/`, Open Graph (`article`, title, description, URL, image,
 `article:published_time`), Twitter `summary_large_image`, the RSS `alternate` link, and BlogPosting JSON-LD
 (headline, description, datePublished, dateModified, author Person "Vineet Maliakal" with url
@@ -92,9 +93,10 @@ non-zero when any generated file on disk differs, so a commit never carries stal
 ### Hosting
 
 GitHub Pages builds `main` with Jekyll (legacy build). Jekyll copies HTML without front matter as it is, never
-publishes folders or files whose names start with `_`, and turns loose Markdown into pages. So every source and
-tool lives in `_blog/`, `_tools/` and `_docs/`, and nothing else in the repository is Markdown. The built HTML, XML
-and text files are committed. Local preview is the existing `python3 -m http.server 8765` (`.claude/launch.json`).
+publishes folders or files whose names start with `_`, `.`, `#` or `~` (or end in `~`), and turns loose Markdown
+into pages. So every source and tool lives in `_blog/`, `_tools/` and `_docs/`, and nothing else in the repository
+is Markdown. Those folders are kept off the site, not secret: the repository is public on GitHub. The built HTML,
+XML and text files are committed. Local preview is the existing `python3 -m http.server 8765` (`.claude/launch.json`).
 
 ## Files
 
