@@ -173,8 +173,12 @@ class ReviewFixes(Base):
         self.assertIn("line 2", found)
 
 
+NFC_NAME = "caf\u00e9.jpg"  # as typed, and as git on a Mac commits it
+NFD_NAME = "cafe\u0301.jpg"  # as Finder and other Mac apps often save it
+
+
 class SourceFiles(Base):
-    """What sits in _blog/ on a Mac: dot-files, other encodings, odd extensions, links."""
+    """What sits in _blog/ on a Mac: dot-files, other encodings, odd extensions, links, decomposed names."""
 
     def load_problems(self):
         with self.assertRaises(BuildError) as caught:
@@ -254,6 +258,20 @@ class SourceFiles(Base):
         self.write("x.md", GOOD)
         (self.root / "_blog" / "x").symlink_to(outside.name)
         self.assertIn("_blog/x: a symbolic link", self.load_problems())
+
+    def test_decomposed_asset_names_are_listed_composed(self):
+        self.write("x.md", GOOD)
+        folder = self.root / "_blog" / "x"
+        folder.mkdir()
+        (folder / NFD_NAME).write_bytes(b"x")
+        if NFD_NAME not in os.listdir(folder):
+            self.skipTest("this disk composes names itself")
+        self.assertEqual(load_posts(self.root)[0].assets, [NFC_NAME])
+
+    def test_post_text_is_composed(self):
+        post = load_post(self.write("x.md", GOOD.replace("Second paragraph.", f"![A cup]({NFD_NAME})")))
+        self.assertIn(f'src="{NFC_NAME}"', post.rendered.html)
+        self.assertEqual(post.rendered.images[0][0], NFC_NAME)
 
 
 if __name__ == "__main__":

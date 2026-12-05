@@ -1,6 +1,7 @@
 import html
 import io
 import json
+import os
 import re
 import shutil
 import sys
@@ -520,6 +521,53 @@ class ReviewFixes(Site):
         self.assertEqual(code, 0, err)
         self.assertEqual(sorted(p.name for p in (self.root / "blog" / "jars").iterdir()), ["index.html", "jars.png"])
         self.assertEqual(self.run_cli("--check")[0], 0)
+
+
+NFC_NAME = "caf\u00e9.png"  # as typed, and as git on a Mac commits it
+NFD_NAME = "cafe\u0301.png"  # as Finder and other Mac apps often save it
+
+
+class FileNames(Site):
+    """Accented names: a Mac's disk often keeps them decomposed, git commits them composed, and the live site
+    matches a path byte for byte."""
+
+    def decomposed(self, folder, data):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / NFD_NAME).write_bytes(data)
+        if NFD_NAME not in os.listdir(folder):
+            self.skipTest("this disk composes names itself")
+
+    def test_decomposed_picture_with_a_typed_link(self):
+        self.write("chai", post(body=f"![A cup]({NFC_NAME})"))
+        self.decomposed(self.root / "_blog" / "chai", png(40, 30))
+        files = build(self.root).files
+        self.assertIn(f"blog/chai/{NFC_NAME}", files)
+        self.assertIn(f'<img src="{NFC_NAME}" alt="A cup" width="40" height="30">'.encode(),
+                      files["blog/chai/index.html"])
+
+    def test_decomposed_link_is_written_composed(self):
+        self.write("chai", post(body=f"![A cup]({NFD_NAME})"))
+        self.decomposed(self.root / "_blog" / "chai", png(40, 30))
+        page = build(self.root).files["blog/chai/index.html"]
+        self.assertIn(f'src="{NFC_NAME}"'.encode(), page)
+        self.assertNotIn(NFD_NAME.encode(), page)
+
+    def test_decomposed_site_picture(self):
+        self.write("chai", post(body=f"![A cup](/img/{NFC_NAME})"))
+        self.decomposed(self.root / "img", png(40, 30))
+        self.assertIn(b'width="40" height="30"', build(self.root).files["blog/chai/index.html"])
+
+    def test_a_decomposed_output_on_disk_is_up_to_date(self):
+        self.write("chai", post(body=f"![A cup]({NFC_NAME})"))
+        self.decomposed(self.root / "_blog" / "chai", png(40, 30))
+        self.assertEqual(self.run_cli()[0], 0)
+        out = self.root / "blog" / "chai"
+        (out / NFC_NAME).unlink()
+        self.decomposed(out, png(40, 30))
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 0, err)
+        code, text, _ = self.run_cli()
+        self.assertIn("0 files written, 0 removed", text)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 import os
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
@@ -61,8 +62,14 @@ class Post:
         return config.SITE + self.path
 
 
+def nfc(text: str) -> str:
+    """Text and names composed, as git on a Mac commits names (core.precomposeunicode): Finder and other Mac apps
+    often save an accented name decomposed (e + a combining accent), while a typed link is composed."""
+    return unicodedata.normalize("NFC", text)
+
+
 def read_source(path: Path, name: str) -> str:
-    """A source file's text, with its newlines made plain. Raises BuildError naming the file when it
+    """A source file's text, with its newlines made plain and composed. Raises BuildError naming the file when it
     cannot be read or is not UTF-8."""
     try:
         data = Path(path).read_bytes()
@@ -74,7 +81,7 @@ def read_source(path: Path, name: str) -> str:
         before = data[:error.start]
         line = before.count(b"\n") + before.count(b"\r") - before.count(b"\r\n") + 1
         raise BuildError([f"{name}: line {line}: the file is not saved as UTF-8; save it again as UTF-8"])
-    return text.replace("\r\n", "\n").replace("\r", "\n")
+    return nfc(text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
 def _value(raw: str) -> str:
@@ -182,7 +189,7 @@ def load_post(path: Path) -> Post:
 
 
 def _assets(folder: Path, problems: List[str]) -> List[str]:
-    """The files in a post's folder, as paths inside it. A link is reported, never followed."""
+    """The files in a post's folder, as composed paths inside it. A link is reported, never followed."""
     if folder.is_symlink() or not folder.is_dir():
         return []
     found = []
@@ -195,7 +202,7 @@ def _assets(folder: Path, problems: List[str]) -> List[str]:
             path = base / name
             if name in IGNORED_FILES or name.startswith("."):
                 continue
-            rel = path.relative_to(folder).as_posix()
+            rel = nfc(path.relative_to(folder).as_posix())
             if path.is_symlink():
                 problems.append(f"{config.SOURCE_DIR}/{folder.name}/{rel}: {LINKED}")
             elif path.is_file():

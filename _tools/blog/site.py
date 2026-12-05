@@ -14,7 +14,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from . import config, pages
 from .images import image_size
-from .posts import IGNORED_FILES, BuildError, Post, load_posts
+from .posts import IGNORED_FILES, BuildError, Post, load_posts, nfc
 
 SKIP_SCHEMES = re.compile(r"^([a-z][a-z0-9+.-]*:|//)", re.I)
 OUR_IMG = re.compile(r'<img src="([^"]*)" alt="([^"]*)">')
@@ -41,11 +41,12 @@ def publishable(rel: str) -> bool:
 
 
 def exact_file(root: Path, rel: str) -> bool:
-    """True when rel names a file with every part in its exact case (a Mac's disk ignores case; GitHub does not)."""
+    """True when rel names a file with every part in its exact case (a Mac's disk ignores case; GitHub does not).
+    Names are compared composed, as git commits them: the disk may keep an accented name decomposed."""
     folder = root
     for part in PurePosixPath(rel).parts:
         try:
-            if part not in os.listdir(folder):
+            if nfc(part) not in {nfc(name) for name in os.listdir(folder)}:
                 return False
         except OSError:
             return False
@@ -185,4 +186,5 @@ def owned_files(root: Path) -> Set[str]:
     folder = Path(root) / config.OUTPUT_DIR
     if not folder.is_dir():
         return set()
-    return {p.relative_to(root).as_posix() for p in folder.rglob("*") if p.is_file() and p.name not in IGNORED_FILES}
+    return {nfc(p.relative_to(root).as_posix()) for p in folder.rglob("*")
+            if p.is_file() and p.name not in IGNORED_FILES}
