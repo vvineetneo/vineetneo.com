@@ -448,5 +448,53 @@ class RawH1(unittest.TestCase):
                 render(text)
 
 
+class AddressesAsABrowserReadsThem(unittest.TestCase):
+    """A raw HTML address is checked as a browser reads it: character references decoded, then tab, LF and CR
+    removed anywhere and C0 controls and spaces in front, as its URL parser does."""
+
+    SPELLINGS = ("&#106;avascript:alert(1)", "&#x6A;avascript:alert(1)", "&#0000106;avascript:alert(1)",
+                 "java&#9;script:alert(1)", "java&Tab;script:alert(1)", "java&NewLine;script:alert(1)",
+                 "java\tscript:alert(1)", "java\nscript:alert(1)", "javascript&colon;alert(1)",
+                 "&#32;javascript:alert(1)", "\x1f javascript:alert(1)", " \t\njavascript:alert(1)",
+                 "JaVa&#83;cript:alert(1)", "&#118;bscript:x", "&#100;ata:text/html,x")
+
+    def test_an_encoded_or_split_scheme_is_refused(self):
+        for value in self.SPELLINGS:
+            for tag in (f'<p><a href="{value}">x</a></p>', f"<p><a href='{value}'>x</a></p>",
+                        f'<figure><img src="{value}" alt="x"></figure>', f'<video poster="{value}"></video>'):
+                with self.subTest(tag=tag), self.assertRaises(MarkdownError):
+                    render(tag)
+
+    def test_an_encoded_scheme_in_a_srcset_is_refused(self):
+        for value in ('a.png 1x, &#100;ata:image/png,x 2x', 'a.png 1x&#44; data:image/png,x 2x'):
+            with self.subTest(value=value), self.assertRaises(MarkdownError):
+                render(f'<picture><source srcset="{value}"><img src="a.png" alt="a"></picture>')
+
+    def test_the_error_names_the_address_as_written_on_its_line(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render('Intro.\n\n<p>\n<a href="&#106;avascript:alert(1)">x</a>\n</p>')
+        self.assertEqual(caught.exception.line, 4)
+        self.assertIn("&#106;avascript:alert(1)", caught.exception.message)
+        self.assertIn("javascript:", caught.exception.message)
+        with self.assertRaises(MarkdownError) as caught:
+            render('<p><a href="java\nscript:alert(1)">x</a></p>')
+        self.assertNotIn("\n", str(caught.exception))
+
+    def test_markdown_addresses_go_through_the_same_check(self):
+        for text in ("[x](\x03javascript:alert(1))", "![x](\x1fdata:image/png,x)", "[x](\x0e\x0fvbscript:y)"):
+            with self.subTest(text=text), self.assertRaises(MarkdownError):
+                render(text)
+
+    def test_ordinary_addresses_still_build(self):
+        out = render('<p><a href="https://example.com/?q=java&amp;script=1">a</a> <a href="javascript-tips/">b</a> '
+                     '<a href="notes/javascript:x">c</a> <a href="&#47;blog&#47;">d</a></p>\n\n'
+                     '<figure><img src="data-chart.png" alt="x" srcset="data-chart.png 1x, data-2x.png 2x"></figure>'
+                     "\n\n[e](javascript-tips/) ![f](data-chart.png)")
+        self.assertEqual(out.links, [("https://example.com/?q=java&amp;script=1", 1), ("javascript-tips/", 1),
+                                     ("notes/javascript:x", 1), ("&#47;blog&#47;", 1), ("javascript-tips/", 5)])
+        self.assertEqual(out.images, [("data-chart.png", 3), ("data-chart.png", 3), ("data-2x.png", 3),
+                                      ("data-chart.png", 5)])
+
+
 if __name__ == "__main__":
     unittest.main()

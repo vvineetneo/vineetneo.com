@@ -1079,5 +1079,14 @@ class Accessibility(Site):
         self.assertNotIn("#nav [aria-current]{color", css)
 
 
+class ReadAsABrowserReadsIt(Site):
+    """A post's addresses and tags are read as a browser reads them, by the build's checks and by the feed alike."""
+
+    def test_an_encoded_script_address_is_named_on_its_line(self):
+        self.write("a", post(body='Intro.\n\n<p><a href="java&#9;script:alert(1)">x</a></p>'))
+        self.assertEqual(self.problems(),
+                         "a.md: line 9: a javascript: address is not allowed: java&#9;script:alert(1)")
+
+
 if __name__ == "__main__":
     unittest.main()

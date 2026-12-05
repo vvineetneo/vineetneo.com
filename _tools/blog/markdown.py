@@ -55,6 +55,11 @@ ID_SLOT = "\x02"  # stands in for a heading's id until every id in the raw HTML 
 SLOT = re.compile(ID_SLOT + r"(\d+)" + ID_SLOT)
 HARD_BREAK = re.compile(r" {2,}\n|\\\n")
 UNSAFE_SCHEME = re.compile(r"^\s*(javascript|vbscript|data)\s*:", re.I)
+# What a browser's URL parser drops before it reads a scheme: C0 controls and spaces in front, then every tab, LF and
+# CR wherever they are (so "java<tab>script:" is javascript:).
+URL_FRONT = re.compile(r"^[\x00-\x20]+")
+URL_DROPPED = re.compile(r"[\t\n\r]")
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class MarkdownError(ValueError):
@@ -71,6 +76,11 @@ class Rendered:
     more: Optional[int] = None
     links: List[Tuple[str, int]] = field(default_factory=list)
     images: List[Tuple[str, int]] = field(default_factory=list)
+
+
+def source_set(value: str) -> List[str]:
+    """The addresses in a srcset: each comma-separated candidate's first word."""
+    return [c.split()[0] for c in value.split(",") if c.strip()]
 
 
 def escape(text: str) -> str:
@@ -147,9 +157,15 @@ class _Renderer:
         return EM.sub(r"<em>\1</em>", text)
 
     @staticmethod
-    def check_url(url: str, line: int) -> None:
-        if UNSAFE_SCHEME.match(url):
-            raise MarkdownError(line, f"this address is not allowed: {url}")
+    def check_url(url: str, line: int, written: Optional[str] = None) -> None:
+        """Refuse an address a browser would run (javascript:, vbscript:) or read as inline data (data:). `url` is
+        the address as the browser has it: a raw attribute's character references already decoded (&#106; is a j),
+        a Markdown address as written (the converter escapes it, and the browser decodes it back). Its scheme is
+        read as the browser's URL parser reads it. `written` is the address as the post spells it, for the message."""
+        unsafe = UNSAFE_SCHEME.match(URL_DROPPED.sub("", URL_FRONT.sub("", url)))
+        if unsafe:
+            shown = CONTROL.sub(lambda c: repr(c.group(0))[1:-1], url if written is None else written)
+            raise MarkdownError(line, f"a {unsafe.group(1).lower()}: address is not allowed: {shown}")
 
     # ----- blocks -----
 
@@ -212,9 +228,12 @@ class _Renderer:
                 if kind is None:
                     continue
                 n = line + block.count("\n", 0, start)
-                urls = [c.split()[0] for c in value.split(",") if c.strip()] if name == "srcset" else [value]
-                for url in urls:
-                    self.check_url(url, n)
+                # Checked as the browser reads the value, character references decoded (where Python's decoding
+                # differs from a browser's in an attribute, it may refuse more, never less); reported as written,
+                # since the build decodes it when it looks for the file.
+                for url in (source_set(html.unescape(value)) if name == "srcset" else [html.unescape(value)]):
+                    self.check_url(url, n, value)
+                for url in (source_set(value) if name == "srcset" else [value]):
                     (self.links if kind == "link" else self.images).append((url, n))
 
     def raw_block(self, lines: List[Tuple[int, str]], i: int) -> Tuple[str, int]:
