@@ -171,8 +171,11 @@ class _Renderer:
                 (self.links if name == "href" else self.images).append((url, line))
 
     def raw_block(self, lines: List[Tuple[int, str]], i: int) -> Tuple[str, int]:
-        """A raw HTML block from line i: to the next blank line, or past it while a comment is open."""
+        """A raw HTML block from line i: to the next blank line, or past it while a comment is open. A block that
+        opens with a comment ends at the line that closes it, so a paragraph or heading right under a one-line
+        note to self is still Markdown."""
         number = lines[i][0]
+        comment = lines[i][1].lstrip().startswith("<!--")
         raw: List[str] = []
         while i < len(lines) and lines[i][1].strip():
             if MORE.match(lines[i][1]):
@@ -190,6 +193,9 @@ class _Renderer:
                     i += 1
                 if i >= len(lines):
                     raise MarkdownError(number, "this comment never closes: add --> after it")
+                continue
+            if comment and raw[-1].rstrip().endswith("-->"):
+                break
         return "\n".join(raw), i
 
     def blocks(self, lines: List[Tuple[int, str]], top: bool) -> Tuple[List[str], Optional[int]]:

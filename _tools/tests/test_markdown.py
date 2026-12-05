@@ -242,5 +242,27 @@ class ReviewFixes(unittest.TestCase):
         self.assertEqual(out.images, [("a.webp", 1), ("b.webp", 1), ("c.png", 1)])
 
 
+class SecondReview(unittest.TestCase):
+    """Defects confirmed by the second review, each pinned by a test."""
+
+    def test_paragraph_right_under_a_one_line_comment_is_markdown(self):
+        out = render("Intro.\n\n<!-- TODO: check the figure -->\nPrices are < 5 & rising **fast**, "
+                     "see [the post](missing/).\n\nEnd.")
+        self.assertEqual(out.html, "<p>Intro.</p>\n<!-- TODO: check the figure -->\n"
+                                   "<p>Prices are &lt; 5 &amp; rising <strong>fast</strong>, see "
+                                   '<a href="missing/">the post</a>.</p>\n<p>End.</p>')
+        self.assertEqual(out.links, [("missing/", 4)])
+
+    def test_heading_right_under_a_comment_is_a_heading(self):
+        self.assertEqual(html("<!-- section two -->\n## Results\n\nText."),
+                         '<!-- section two -->\n<h2 id="results">Results</h2>\n<p>Text.</p>')
+
+    def test_comment_over_several_lines_then_text(self):
+        self.assertEqual(html("<!--\nold\n-->\nNew **text**."), "<!--\nold\n-->\n<p>New <strong>text</strong>.</p>")
+
+    def test_tag_after_a_comment_on_its_line_stays_one_block(self):
+        self.assertEqual(html("<!-- a --> <div>\nx **y**\n</div>"), "<!-- a --> <div>\nx **y**\n</div>")
+
+
 if __name__ == "__main__":
     unittest.main()
