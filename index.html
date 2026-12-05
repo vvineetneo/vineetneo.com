@@ -67,14 +67,14 @@ a{color:#c2314c}
 a:visited{color:#8f2238}
 a:hover{background:#ff91a4;color:#111;text-decoration:none}
 a:focus-visible{background:#ff91a4;color:#111;text-decoration:none;outline:1px dotted #111}
-a.zoom:focus-visible,a.tw:focus-visible,a.shot:focus-visible{background:none;outline:2px solid #111;outline-offset:2px}
+a.zoom:focus-visible,a.shot:focus-visible{background:none;outline:2px solid #111;outline-offset:2px}
 @media(forced-colors:active){a:focus-visible{outline:2px solid;text-decoration:underline}}
 img{border:1px solid #111}
 figure{margin:0}
 figcaption,.cap{font-size:11px;color:#666;line-height:1.5;margin-top:6px}
 a.zoom{display:block;line-height:0;cursor:zoom-in}
 a.shot{display:block;line-height:0}
-a.zoom:hover,a.tw:hover,a.shot:hover{background:none}
+a.zoom:hover,a.shot:hover{background:none}
 .photo{margin:0 0 16px}
 .photo img{display:block;width:100%;height:auto}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 20px}
@@ -82,8 +82,9 @@ a.zoom:hover,a.tw:hover,a.shot:hover{background:none}
 .ship img{aspect-ratio:16/9}
 .pics{display:flex;gap:8px;align-items:flex-end;margin:0 0 20px}
 .pics img{display:block;height:150px;width:auto}
-.tw{display:block;max-width:440px;margin:0 0 12px;line-height:0}
-.tw img{width:100%;height:auto;border:1px solid #cfd9de;border-radius:12px}
+.tweet{max-width:440px;margin:0 0 12px;padding:10px 14px;border:1px solid #cfd9de;border-radius:12px}
+.tweet p{margin:0}
+.tweet .by{margin-top:6px;font-size:11px;color:#666}
 .flags{white-space:nowrap}
 dialog{border:1px solid #111;padding:0;background:#fff;max-width:94vw;max-height:94vh}
 dialog::backdrop{background:rgba(255,145,164,.88)}
@@ -122,7 +123,7 @@ html.lock .blade{animation-duration:.06s}
 <main>
 
 <p>I run <a href="https://amosaerospace.com">AMOS Aerospace</a>. We design, build and source hardware for founders and companies in drones, aerospace and space.<br>
-We recently pivoted: <a href="https://amosaerospace.com/insights/amos-designs-now-fly-under-other-brands" target="_blank" rel="noopener">our designs now fly under other brands</a>.</p>
+We recently pivoted: <a href="https://amosaerospace.com/insights/amos-designs-now-fly-under-other-brands">our designs now fly under other brands</a>.</p>
 
 <div class="photo">
 <picture><source srcset="img/garage-board.webp" type="image/webp"><img src="img/garage-board.jpg" width="520" height="390" fetchpriority="high" alt="The AMOS tin shed in the early days: a workbench, shelves of parts, and the company's board on the wall"></picture>
@@ -141,9 +142,9 @@ At Coldplay's Ahmedabad shows, we built and flew the filming drones.
 
 <p>Product work, sketch to ship:</p>
 <div class="grid ship">
-<figure><a class="zoom" href="img/roun-1015.jpg"><img src="img/roun-hand.jpg" width="384" height="216" alt="The ROUN 1015 drone, held in Vineet's hand"></a><figcaption><a href="https://amosaerospace.com/programmes" target="_blank" rel="noopener">ROUN 1015 drone</a></figcaption></figure>
-<figure><a class="shot" href="https://amosaerospace.com" target="_blank" rel="noopener"><img src="img/site-new.jpg" width="384" height="216" alt="The AMOS website I made in 2026"></a><figcaption><a href="https://amosaerospace.com" target="_blank" rel="noopener">our website, 2026</a></figcaption></figure>
-<figure><a class="shot" href="https://amosaerospace.com/old" target="_blank" rel="noopener"><img src="img/site-old.jpg" width="384" height="216" alt="The AMOS website I made in 2025: dark, with drones flying over a pink grid"></a><figcaption><a href="https://amosaerospace.com/old" target="_blank" rel="noopener">our website, 2025</a></figcaption></figure>
+<figure><a class="zoom" href="img/roun-1015.jpg"><img src="img/roun-hand.jpg" width="384" height="216" alt="The ROUN 1015 drone, held in Vineet's hand"></a><figcaption><a href="https://amosaerospace.com/programmes">ROUN 1015 drone</a></figcaption></figure>
+<figure><a class="shot" href="https://amosaerospace.com"><img src="img/site-new.jpg" width="384" height="216" alt="The AMOS website I made in 2026"></a><figcaption><a href="https://amosaerospace.com">our website, 2026</a></figcaption></figure>
+<figure><a class="shot" href="https://amosaerospace.com/old"><img src="img/site-old.jpg" width="384" height="216" alt="The AMOS website I made in 2025: dark, with drones flying over a pink grid"></a><figcaption><a href="https://amosaerospace.com/old">our website, 2025</a></figcaption></figure>
 </div>
 
 <p>
@@ -151,7 +152,7 @@ I'm a military kid: 36 houses, 14 schools.<br>
 Then a BMS at St. Xavier's College, Kolkata, and an Executive MBA at IIM Kozhikode.<br>
 Delhi is home, Bengaluru is agency, and I work out of Hyderabad, right in between.<br>
 I've been flying drones since I was seven.<br>
-I take about a hundred flights a year, and I've been to every state in India 🇮🇳 and to <span class="flags" role="img" aria-label="Türkiye, Greece, Belgium, the Netherlands, France, Monaco, Italy, Switzerland, Nepal, Thailand, China, Hong Kong and England">🇹🇷🇬🇷🇧🇪🇳🇱🇫🇷🇲🇨🇮🇹🇨🇭🇳🇵🇹🇭🇨🇳🇭🇰🏴󠁧󠁢󠁥󠁮󠁧󠁿</span>.<br>
+I take about a hundred flights a year, and I've been to every state in India <span aria-hidden="true">🇮🇳</span> and to <span class="flags" role="img" title="Türkiye, Greece, Belgium, the Netherlands, France, Monaco, Italy, Switzerland, Nepal, Thailand, China, Hong Kong and England" aria-label="Türkiye, Greece, Belgium, the Netherlands, France, Monaco, Italy, Switzerland, Nepal, Thailand, China, Hong Kong and England">🇹🇷🇬🇷🇧🇪🇳🇱🇫🇷🇲🇨🇮🇹🇨🇭🇳🇵🇹🇭🇨🇳🇭🇰🏴󠁧󠁢󠁥󠁮󠁧󠁿</span>.<br>
 I speak six languages and read economics for fun.<br>
 I love Diet Coke.
 </p>
@@ -160,11 +161,11 @@ I love Diet Coke.
 <figure><a class="zoom" href="img/me-now.jpg"><img src="img/me-now.jpg" width="120" height="150" loading="lazy" decoding="async" alt="Vineet, smiling, at a restaurant"></a></figure>
 </div>
 
-<a class="tw" href="https://x.com/vineetneo/status/1956876689545281586" target="_blank" rel="noopener"><picture><source srcset="img/tweet-country.webp" type="image/webp"><img src="img/tweet-country.png" width="880" height="283" loading="lazy" decoding="async" alt="Tweet by @vineetneo, 17 August 2025: if i ever get a chance to make the supreme sacrifice for my country in any event of war it would be the best way i would wanna go"></picture></a>
-<a class="tw" href="https://x.com/vineetneo/status/2003478674147094824" target="_blank" rel="noopener"><picture><source srcset="img/tweet-mufc.webp" type="image/webp"><img src="img/tweet-mufc.png" width="880" height="245" loading="lazy" decoding="async" alt="Tweet by @vineetneo, 23 December 2025: if you're a MUFC fan you automatically understand that happiness is a choice"></picture></a>
-<a class="tw" href="https://x.com/vineetneo/status/1238858552384471041" target="_blank" rel="noopener"><picture><source srcset="img/tweet-class2020.webp" type="image/webp"><img src="img/tweet-class2020.png" width="880" height="283" loading="lazy" decoding="async" alt="Tweet by @vineetneo, 14 March 2020: Dear Class of 2020, you thought you were gonna graduate? hahahahahahahhahahahahahaha #covid19 #corona"></picture></a>
+<blockquote class="tweet"><p>if i ever get a chance to make the supreme sacrifice for my country in any event of war it would be the best way i would wanna go</p><p class="by">@vineetneo, <a href="https://x.com/vineetneo/status/1956876689545281586">17 August 2025</a></p></blockquote>
+<blockquote class="tweet"><p>if you're a MUFC fan you automatically understand that happiness is a choice</p><p class="by">@vineetneo, <a href="https://x.com/vineetneo/status/2003478674147094824">23 December 2025</a></p></blockquote>
+<blockquote class="tweet"><p>Dear Class of 2020, you thought you were gonna graduate? hahahahahahahhahahahahahaha #covid19 #corona</p><p class="by">@vineetneo, <a href="https://x.com/vineetneo/status/1238858552384471041">14 March 2020</a></p></blockquote>
 
-<p style="margin-top:20px">Say hello: <a href="mailto:vineetmaliakal@gmail.com">vineetmaliakal@gmail.com</a> · <a href="mailto:vineet@automicrouas.com">vineet@automicrouas.com</a> (work) · <a href="https://wa.me/919492202020">WhatsApp</a> · <a href="https://www.linkedin.com/in/vineetneo">LinkedIn</a> · <a href="https://x.com/vineetneo">X</a> · <a href="https://www.instagram.com/vineetneo/">Instagram</a> · <a href="https://vineetneo.substack.com">Substack</a></p>
+<p style="margin-top:20px">Say hello: <a href="mailto:vineetmaliakal@gmail.com">vineetmaliakal@gmail.com</a> · <a href="mailto:vineet@automicrouas.com">vineet@automicrouas.com</a> (work) · <a href="https://wa.me/919492202020">WhatsApp</a> · <a href="https://www.linkedin.com/in/vineetneo">LinkedIn</a> · <a href="https://x.com/vineetneo">X</a> · <a href="https://www.instagram.com/vineetneo/">Instagram</a> · <a href="https://vineetneo.substack.com">Substack</a><span id="cur" hidden> · <a href="#" id="plain">normal cursor</a></span></p>
 
 </main>
 </div>
@@ -248,8 +249,18 @@ I love Diet Coke.
     if (live && Math.abs(vx) + Math.abs(vy) > 0.8) { cx.fillStyle = 'rgba(255,145,164,.9)'; cx.beginPath(); cx.arc(x, y, 1.7, 0, 6.2832); cx.fill(); }
     raf = requestAnimationFrame(frame);
   };
+  /* a switch back to the system's pointer, remembered on this device, shown only where the drone can fly */
+  var off = false, cur = document.getElementById('cur'), plain = document.getElementById('plain');
+  try { off = localStorage.getItem('cursor') === 'plain'; } catch (err) {}
+  plain.addEventListener('click', function (e) {
+    e.preventDefault(); off = !off;
+    try { if (off) localStorage.setItem('cursor', 'plain'); else localStorage.removeItem('cursor'); } catch (err) {}
+    check();
+  });
   var check = function () {
-    var fly = fine.matches && !calm.matches && !forced.matches;
+    var can = fine.matches && !calm.matches && !forced.matches;
+    cur.hidden = !can; plain.textContent = off ? 'drone cursor' : 'normal cursor';
+    var fly = can && !off;
     if (fly && !cx) {
       try { cx = cv.getContext('2d'); if (cx) size(); } catch (err) { cx = null; }
       if (cx) listen();

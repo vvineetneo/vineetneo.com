@@ -112,7 +112,7 @@ class Sizes(unittest.TestCase):
     def test_real_site_images(self):
         site_img = Path(__file__).resolve().parents[2] / "img"
         self.assertEqual(image_size(site_img / "amos-production.jpg"), (1200, 640))
-        self.assertEqual(image_size(site_img / "tweet-mufc.png"), (880, 245))
+        self.assertEqual(image_size(site_img / "og-default.png"), (1200, 630))
 
 
 

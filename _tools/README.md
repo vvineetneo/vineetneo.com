@@ -157,11 +157,11 @@ grid row) is saved at 384 pixels wide: more than twice its 168px cell (336), and
 whose 127px cell needs 382 pixels. One that opens big when clicked keeps its full size, since the enlarged view shows
 every pixel.
 
-The large photos and the tweets also have a `.webp` copy beside them, served through `<picture>` with the JPEG or PNG
+The large photos also have a `.webp` copy beside them, served through `<picture>` with the JPEG or PNG
 as the fallback. The photos' copies are made with `cwebp -q 82 -m 6 -sharp_yuv -metadata none` (`brew install webp`;
 it is only for this, the build needs nothing installed), at the lowest quality that looks the same as the JPEG: 82 for
 most, 84 for the concert, 88 for the grainy airframe. A photo whose copy would save little (`me-now.jpg`) has none.
-The tweets' copies are lossless (`cwebp -lossless -z 9 -metadata none`), the same pixels as the PNG. Replace a picture
+Replace a picture
 and its copy together: `_tools/tests/test_homepage.py` fails when a copy's pixel size differs from its fallback's, or
 when it is no lighter.
 
@@ -170,11 +170,14 @@ when it is no lighter.
 - Everything under the pink rule sits inside `<main>`, so screen readers can jump to it. Put a new paragraph or
   picture inside it. The name, the nav (where the build puts it) and the pink rule sit in the `<header>` above it.
   Put nothing outside those two: a screen reader moving by landmark would skip it.
-- A link around a picture uses the class `zoom` (opens it big), `shot` or `tw`. These links drop the pink hover fill,
+- A link around a picture uses the class `zoom` (opens it big) or `shot`. These links drop the pink hover fill,
   and keyboard focus draws a ring around the picture instead. A new kind of picture link needs its class in the
   stylesheet's `:hover` and `:focus-visible` rules for them.
 - The script tells screen readers that a `zoom` link opens a dialog. Don't add `aria-haspopup` by hand.
 - The drone pointer stands down in high contrast, for reduced motion and when the canvas can't draw, and the system
-  pointer stays. It follows a mouse or a pen, never a finger.
+  pointer stays. It follows a mouse or a pen, never a finger. The "normal cursor" link after Say hello turns it
+  off on that visitor's device (and back on); it shows only where the drone can fly.
+- The tweets are text in a `<blockquote class="tweet">`, linked to X by their date, not screenshots. Links open in
+  the same tab.
 
 `_tools/tests/test_homepage.py` checks each of these, except the canvas, which was checked in a browser.
