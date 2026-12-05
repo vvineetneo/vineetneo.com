@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+from typing import Iterator, List, Optional, Tuple
 from urllib.parse import quote
 
 RESERVED_IDS = {"page", "nav"}
@@ -32,14 +32,17 @@ QUOTE = re.compile(r"^ {0,3}> ?(.*)$")
 BULLET = re.compile(r"^ {0,3}([-*+])[ \t]+(.*)$")
 ORDERED = re.compile(r"^ {0,3}(\d{1,9})([.)])[ \t]+(.*)$")
 INDENTED = re.compile(r"^(\s{2,}|\t)")
-# Raw HTML is read as a browser reads it, so the build checks only what a page really loads: comments are blanked
-# out first, then each start tag runs from its name to the first > outside a quoted value, even a malformed one (no
-# space between attributes, a quote inside an unquoted value), or to the block's end, as an unclosed tag runs on in a
-# browser. So a tag always matches, and the scan stays linear however broken the tags are. Text, code shown as text
-# included, has no "<" followed by a letter, so it is never read as a tag.
+# Raw HTML is read as a browser reads it, so the build checks only what a page really loads, and the feed makes
+# absolute exactly what the build checked (start_tags, below, serves both). Comments and start tags are read in one
+# pass from the left, as a browser's tokenizer meets them: a comment is stepped over whole, and a "<!--" inside a
+# quoted value is part of its tag. Each start tag runs from its name to the first > outside a quoted value, even a
+# malformed one (no space between attributes, a quote inside an unquoted value), or to the end, as an unclosed tag
+# runs on in a browser. So a tag always matches, and the scan stays linear however broken the tags are. Text, code
+# shown as text included, has no "<" followed by a letter, so it is never read as a tag.
 COMMENT = re.compile(r"<!--(?:-?>|.*?(?:-->|\Z))", re.S)
 ATTR = re.compile(r"""([^\s/>][^\s/>=]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*)))?""", re.A)
 TAG = re.compile(r"<([A-Za-z][^\s/>]*)((?:[\s/]|" + ATTR.pattern + r")*)(?:>|\Z)", re.A)
+MARKUP = re.compile(TAG.pattern + "|" + COMMENT.pattern, re.A | re.S)  # a comment matches with group 1 None
 RAW_HEADING = re.compile(r"h[2-6]")
 RAW_URL_KINDS = {"href": "link", "xlink:href": "link", "src": "image", "srcset": "image", "poster": "image"}
 
@@ -83,6 +86,12 @@ class Rendered:
     more: Optional[int] = None
     links: List[Tuple[str, int]] = field(default_factory=list)
     images: List[Tuple[str, int]] = field(default_factory=list)
+
+
+def start_tags(text: str) -> Iterator[re.Match]:
+    """The start tags in HTML, comments stepped over. Group 1 is a tag's name, group 2 its attributes, which ATTR
+    reads one by one: its groups are the name, then the value in double quotes, in single quotes or bare."""
+    return (m for m in MARKUP.finditer(text) if m.group(1) is not None)
 
 
 def source_set(value: str) -> List[str]:
@@ -231,8 +240,7 @@ class _Renderer:
     def raw_tags(self, block: str, line: int) -> None:
         """Read a raw HTML block's start tags, comments and text skipped: check their pictures' alt text, their
         addresses and their headings' levels, and keep their ids from headings. `line` is the block's first line."""
-        block = COMMENT.sub(lambda c: re.sub(r"[^\n]", " ", c.group(0)), block)
-        for tag in TAG.finditer(block):
+        for tag in start_tags(block):
             attrs = [(a.group(1).lower(), next((g for g in a.groups()[1:] if g is not None), None),
                       tag.start(2) + a.start()) for a in ATTR.finditer(tag.group(2))]
             element = tag.group(1).lower()

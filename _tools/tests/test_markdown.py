@@ -563,5 +563,19 @@ class SpacesInAddresses(unittest.TestCase):
         self.assertLess(time.perf_counter() - start, 1.0)
 
 
+class TagsInOnePass(unittest.TestCase):
+    """Comments and tags are read in one pass from the left, as a browser's tokenizer reads them."""
+
+    def test_a_comment_opener_inside_a_quoted_value_hides_nothing(self):
+        out = render('<p><img alt="<!--" src="w.png"><span title="-->">x</span></p>')
+        self.assertEqual(out.images, [("w.png", 1)])
+        with self.assertRaises(MarkdownError):
+            render('<p><a title="<!--" href="javascript:alert(1)">x</a><span title="-->">y</span></p>')
+
+    def test_a_tag_after_a_comment_holding_a_tag_is_read(self):
+        out = render('<div><!-- <a href="old/"> --><a href="new/">n</a><!-- x > y --><img src="a.png" alt="a"></div>')
+        self.assertEqual((out.links, out.images), ([("new/", 1)], [("a.png", 1)]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1099,6 +1099,29 @@ class ReadAsABrowserReadsIt(Site):
         self.assertIn('<img src="Screenshot%202026-12-05%20at%2010.30.12.png" alt="The shed at dusk" '
                       'width="400" height="300">', page)
 
+    def test_the_feed_makes_absolute_every_address_the_build_checked(self):
+        """The feed and the teaser read tags with the build's own scanner, so a tag a browser follows is never
+        checked as a link and left relative in the feed (or the reverse)."""
+        for name in ("m.png", "n.png", "w.png", "v.png"):
+            self.asset("a", name, png(10, 10))
+        self.write("a", post(body='<div><img src="m.png"alt="m"></div>\n\n'
+                                  "<div><a title=it's href=\"n.png\">n</a></div>\n\n"
+                                  '<p><img alt="<!--" src="w.png"><span title="-->">x</span></p>\n\n'
+                                  '<!-- <img src="old.png" alt="old"> -->\n\n'
+                                  '<figure><img src="v.png" alt="v"\n\nNext.'))
+        out = build(self.root)
+        rendered = out.posts[0].rendered
+        checked = [url for url, _ in rendered.images + rendered.links]
+        self.assertEqual(sorted(checked), ["m.png", "n.png", "v.png", "w.png"])
+        base = "https://vineetneo.com/blog/a/"
+        for name, text in (("feed", out.files["blog/feed.xml"].decode()), ("teaser", out.teasers["a-substack.html"].decode())):
+            for url in checked:
+                with self.subTest(name, url=url):
+                    self.assertIn(f'="{base}{url}"', text)
+                    self.assertNotIn(f'"{url}"', text)
+            with self.subTest(name, comment=True):
+                self.assertIn('<!-- <img src="old.png" alt="old"> -->', text)
+
 
 if __name__ == "__main__":
     unittest.main()
