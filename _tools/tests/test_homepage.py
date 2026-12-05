@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from blog.images import image_size  # noqa: E402
+from blog.pages import inject_nav  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -243,6 +244,51 @@ class Landmarks(unittest.TestCase):
         self.assertEqual(parser.mains, 1)
         self.assertEqual(parser.parents, [True], "<main> is not inside #page")
         self.assertEqual(parser.outside, [], "paragraphs or pictures outside <main>")
+
+    def test_every_word_sits_in_a_landmark(self):
+        """A screen reader that moves by landmark skips whatever sits outside one, and axe's 'region' rule reports it.
+        The name sits in a <header> (a banner) with the nav and the rule, and the rest in <main>: on the page as it is,
+        and with the nav the build adds once there are posts. Hidden things are skipped: the closed dialog and the
+        drone."""
+        void = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+        sectioning = {"article", "aside", "main", "nav", "section"}
+
+        class Outside(HTMLParser):
+            def __init__(self):
+                super().__init__(convert_charrefs=True)
+                self.stack, self.body, self.found = [], False, []
+
+            def handle_starttag(self, tag, attrs):
+                a = dict(attrs)
+                if tag == "body":
+                    self.body = True
+                    return
+                if tag in void:
+                    if self.body and tag == "img" and a.get("alt") and not self.held():
+                        self.found.append(f"<img alt={a['alt'][:30]!r}>")
+                    return
+                within = {t for t, _ in self.stack}
+                landmark = tag in ("main", "nav", "aside") or (tag in ("header", "footer") and not within & sectioning)
+                hidden = tag in ("script", "style", "dialog") or a.get("aria-hidden") == "true"
+                self.stack.append((tag, "hidden" if hidden else "landmark" if landmark else None))
+
+            def handle_endtag(self, tag):
+                for i in range(len(self.stack) - 1, -1, -1):
+                    if self.stack[i][0] == tag:
+                        del self.stack[i:]
+                        break
+
+            def held(self):
+                return any(kind for _, kind in self.stack)
+
+            def handle_data(self, data):
+                if self.body and data.strip() and not self.held():
+                    self.found.append(data.strip())
+
+        for state, page in (("no posts", source()), ("with posts", inject_nav(source(), has_posts=True))):
+            parser = Outside()
+            parser.feed(page)
+            self.assertEqual(parser.found, [], f"outside every landmark ({state})")
 
     def test_zoom_links_say_they_open_a_dialog(self):
         """A zoom link opens a dialog only when the script has given it one (showModal), so the script, not the markup,

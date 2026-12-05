@@ -129,7 +129,8 @@ when it is no lighter.
 ## Editing the homepage by hand
 
 - Everything under the pink rule sits inside `<main>`, so screen readers can jump to it. Put a new paragraph or
-  picture inside it. The nav stays above it, where the build puts it.
+  picture inside it. The name, the nav (where the build puts it) and the pink rule sit in the `<header>` above it.
+  Put nothing outside those two: a screen reader moving by landmark would skip it.
 - A link around a picture uses the class `zoom` (opens it big), `shot` or `tw`. These links drop the pink hover fill,
   and keyboard focus draws a ring around the picture instead. A new kind of picture link needs its class in the
   stylesheet's `:hover` and `:focus-visible` rules for them.
