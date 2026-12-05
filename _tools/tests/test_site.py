@@ -1336,5 +1336,115 @@ class ReadAsABrowserReadsIt(Site):
                 self.assertIn('<!-- <img src="old.png" alt="old"> -->', text)
 
 
+class PageLandmarks(Site):
+    """The blog's pages, as the homepage: the name, the nav and the pink rule in a <header>, the page in <main>, the
+    closing line in a <footer>. A screen reader that moves by landmark skips whatever sits outside one, and axe's
+    'region' rule reports it."""
+    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+    SECTIONING = {"article", "aside", "main", "nav", "section"}
+
+    def pages(self):
+        """Every page the build writes from a template: the 404 page without posts, and with posts the 404 page, the
+        archive, each post and a draft built for preview."""
+        built = {"404.html (no posts)": build(self.root).files["404.html"].decode()}
+        self.three_posts()
+        self.write("code", post("Code", body="```\nprint(1)\n```"))
+        files = build(self.root, drafts=True).files
+        for path in ("404.html", "blog/index.html", "blog/newer/index.html", "blog/older/index.html",
+                     "blog/code/index.html", "blog/wip/index.html"):
+            built[path] = files[path].decode()
+        return built
+
+    def outside(self, page):
+        """The words and the pictures' alt text that sit outside every landmark of the page's body. A <header> or
+        <footer> is a landmark (banner, contentinfo) only when no article, aside, main, nav or section holds it."""
+        from html.parser import HTMLParser
+        void, sectioning = self.VOID, self.SECTIONING
+
+        class Outside(HTMLParser):
+            def __init__(self):
+                super().__init__(convert_charrefs=True)
+                self.stack, self.body, self.found = [], False, []
+
+            def handle_starttag(self, tag, attrs):
+                a = dict(attrs)
+                if tag == "body":
+                    self.body = True
+                    return
+                if tag in void:
+                    if self.body and tag == "img" and a.get("alt") and not self.held():
+                        self.found.append(f"<img alt={a['alt'][:30]!r}>")
+                    return
+                within = {t for t, _ in self.stack}
+                landmark = tag in ("main", "nav", "aside") or (tag in ("header", "footer") and not within & sectioning)
+                hidden = tag in ("script", "style", "template") or a.get("aria-hidden") == "true"
+                self.stack.append((tag, "hidden" if hidden else "landmark" if landmark else None))
+
+            def handle_endtag(self, tag):
+                for i in range(len(self.stack) - 1, -1, -1):
+                    if self.stack[i][0] == tag:
+                        del self.stack[i:]
+                        break
+
+            def held(self):
+                return any(kind for _, kind in self.stack)
+
+            def handle_data(self, data):
+                if self.body and data.strip() and not self.held():
+                    self.found.append(data.strip())
+
+        parser = Outside()
+        parser.feed(page)
+        return parser.found
+
+    def test_every_word_sits_in_a_landmark(self):
+        for path, page in self.pages().items():
+            with self.subTest(path):
+                self.assertEqual(self.outside(page), [])
+
+    def test_the_parser_finds_words_outside(self):
+        """The check above would pass on a page it could not read: show it catches the old layout."""
+        page = ('<body><div id="page"><p class="site"><a href="/">Name</a></p><header><hr></header><main><h1>T</h1>'
+                '<img src="a.png" alt=""></main><p><img src="b.png" alt="A drone"></p><article><footer>By me'
+                '</footer></article><p class="foot">Bye</p></div></body>')
+        self.assertEqual(self.outside(page), ["Name", "<img alt='A drone'>", "By me", "Bye"])
+
+    def test_the_name_nav_and_rule_are_the_header_and_the_closing_line_the_footer(self):
+        for path, page in self.pages().items():
+            with self.subTest(path):
+                body = page[page.index("<body>"):]
+                self.assertEqual(body.count("<header>"), 1)
+                self.assertEqual(body.count("</header>"), 1)
+                header = body[body.index("<header>"):body.index("</header>")]
+                self.assertIn('<p class="site"><a href="/">Vineet Maliakal</a></p>', header)
+                self.assertEqual(header.count('id="nav"'), 0 if path == "404.html (no posts)" else 1)
+                self.assertTrue(header.rstrip().endswith("<hr>"), "the pink rule closes the header")
+                self.assertLess(body.index("</header>"), body.index("<main"))
+                rest = body[body.index("</header>"):]
+                self.assertNotIn('class="site"', rest)
+                self.assertNotIn('id="nav"', rest)
+                if 'class="foot"' in body:
+                    self.assertEqual(body.count("<footer>"), 1)
+                    footer = body[body.index("<footer>"):body.index("</footer>")]
+                    self.assertIn('<p class="foot">', footer)
+                    self.assertLess(body.index("</main>"), body.index("<footer>"))
+                else:
+                    self.assertNotIn("<footer>", body)
+
+
+class CodeBlockFocus(Site):
+    def test_a_focused_code_block_has_the_dotted_ring(self):
+        """A code block takes keyboard focus (tabindex, so a keyboard can scroll it sideways). Its ring is the site's
+        dotted one, as on a linked picture, 2px out from the block's own border, never the browser's blue."""
+        ring = ".post pre:focus-visible{outline:1px dotted #111;outline-offset:2px}"
+        css = (Path(__file__).resolve().parents[1] / "templates" / "page.css").read_text(encoding="utf-8")
+        self.assertIn(ring, css.splitlines())
+        self.assertLess(css.index(".post pre{"), css.index(ring))
+        self.write("code", post(body="```\nprint(1)\n```"))
+        page = build(self.root).files["blog/code/index.html"].decode()
+        self.assertIn('<pre tabindex="0"><code>print(1)</code></pre>', page)
+        self.assertIn(ring, page)
+
+
 if __name__ == "__main__":
     unittest.main()
