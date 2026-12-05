@@ -1,0 +1,127 @@
+# Blog section for vineetneo.com: design
+
+Date: 2026-12-05. Approved by Vineet in chat ("let's do then whatever you say").
+
+## Goal
+
+The infrastructure for a blog on vineetneo.com, with no posts. The site is the home of every post, so the posts
+build authority for vineetneo.com; Substack is the email list and gets a teaser that links back (Substack cannot
+point a canonical at another site, so a full copy there would compete with the site's own page).
+
+Out of scope: any post (The Quiet Kings stays in `archive/`), ads (the right margin stays empty; an ad network is
+its own decision later), comments, search, analytics, and changes to the homepage's existing content.
+
+## What a reader sees
+
+### Nav (left, 2003 style)
+
+- One plain list of links, `home` and `blog`, shared by every page. The current page is plain text, not a link.
+- From 760px wide: the list hangs in the left margin, right-aligned against the 520px column, its first line level
+  with the name. The column does not move (`#page` becomes `position:relative`; the nav is absolutely positioned
+  with `right:100%`).
+- Below 760px: one line under the name, above the pink rule: `home · blog`.
+- **No posts, no nav.** While no published post exists, the nav is not rendered anywhere, the homepage looks exactly
+  as it does today, and `/blog/` is not built. The nav appears on every page, the homepage included, with the first
+  published post.
+
+### `/blog/`
+
+A plain archive page in the homepage's look (Verdana, the pink rule, the 520px column): "Blog" as the h1, then the
+posts grouped under year headings, newest first, each line its title (a link) and its date ("5 December 2026").
+Under the list: "New posts by email on Substack" (link) and the RSS feed (link).
+
+### A post, `/blog/<slug>/`
+
+The nav; the title (h1); the date; the body; then a rule and "Get new posts by email on Substack" and "Reply by
+email" (`mailto:vineetmaliakal@gmail.com?subject=<title>`). Body text 14px/1.75 (13px Verdana is the homepage's
+size; posts are for reading), 15px below 560px wide as the homepage does. Images full column width with their
+`width` and `height` set from the file. No drone cursor on blog pages.
+
+## How a post is written
+
+- Source: `_blog/<slug>.md`. The slug is the file name: lowercase letters, digits and hyphens.
+- Front matter between `---` lines, `key: value` per line:
+  - `title` (required), `date` (required, `YYYY-MM-DD`), `description` (required, 155 characters or fewer);
+  - `seo_title` (optional: the head's title when `<title> · Vineet Maliakal` would pass 60 characters);
+  - `updated` (optional, `YYYY-MM-DD`), `image` (optional share image, a path inside the post's folder or under
+    `/img/`), `draft` (optional, `true`).
+- Pictures and files for a post go in `_blog/<slug>/` and are copied to `blog/<slug>/`.
+- Body: Markdown, the subset below, plus raw HTML blocks for anything else (a table, an exhibit).
+- `<!--more-->` on its own line marks where the Substack teaser ends (default: the first three paragraphs).
+
+### Markdown subset
+
+Paragraphs; `##`–`####` headings (the h1 is the title; a `#` heading is a build error); `**bold**`, `*italic*`,
+`` `code` ``; links `[text](url)` and images `![alt](src)` (alt required); `> ` blockquotes; `- ` and `1. ` lists,
+one level; fenced code blocks; `---` rules; hard line breaks (a line ending in two spaces or `\`); a line that starts
+a block-level HTML tag opens a raw HTML block that runs to the next blank line. All other text is HTML-escaped.
+Headings get ids from their text, unique on the page.
+
+## The build
+
+`python3 _tools/build.py`, Python 3.9+, standard library only. It reads `_blog/`, validates every post, then writes:
+
+| Output | Content |
+| --- | --- |
+| `blog/<slug>/index.html` | each published post |
+| `blog/index.html` | the archive |
+| `blog/feed.xml` | RSS 2.0, newest 20 posts, full content with absolute URLs |
+| `sitemap.xml` | the homepage, `/blog/` and every post (`lastmod` from `updated` or `date`) |
+| `robots.txt` | allow all, and the sitemap's address |
+| `index.html` | only the two marked nav regions (head CSS and body nav), regenerated |
+| `_tools/out/<slug>-substack.html` | the teaser, for pasting into Substack (git-ignored) |
+
+With no published post it writes `sitemap.xml` (the homepage only) and `robots.txt`, removes `blog/`, and empties
+the homepage's nav regions.
+
+Each post page's head: `<title>` (60 characters or fewer: `<title> · Vineet Maliakal`, or `seo_title`), meta
+description, canonical `https://vineetneo.com/blog/<slug>/`, Open Graph (`article`, title, description, URL, image,
+`article:published_time`), Twitter `summary_large_image`, the RSS `alternate` link, and BlogPosting JSON-LD
+(headline, description, datePublished, dateModified, author Person "Vineet Maliakal" with url
+`https://vineetneo.com/`, image, mainEntityOfPage). The default share image is `/img/garage-board.jpg`.
+
+### Checks (the build fails and writes nothing)
+
+A missing or malformed required field; a description over 155 characters; a head title over 60; a bad or duplicate
+slug; a date that is not a real date; a `#` heading in the body; an image without alt text; a relative link or
+image that points at nothing; front matter keys it does not know.
+
+`--drafts` builds draft posts too, for a local look (never commit that build). `--check` builds in memory and exits
+non-zero when any generated file on disk differs, so a commit never carries stale pages.
+
+### Hosting
+
+GitHub Pages builds `main` with Jekyll (legacy build). Jekyll copies HTML without front matter as it is, never
+publishes folders or files whose names start with `_`, and turns loose Markdown into pages. So every source and
+tool lives in `_blog/`, `_tools/` and `_docs/`, and nothing else in the repository is Markdown. The built HTML, XML
+and text files are committed. Local preview is the existing `python3 -m http.server 8765` (`.claude/launch.json`).
+
+## Files
+
+```
+_blog/                      post sources (empty but for a README on the front matter)
+_tools/build.py             the build (CLI)
+_tools/blog/markdown.py     the Markdown converter
+_tools/blog/...             front matter, checks, templates, feeds, image sizes
+_tools/templates/           post.html, archive.html, nav.html, nav.css, page.css
+_tools/tests/               unittest suite and fixture posts
+_tools/README.md            how to write, build, preview and publish a post
+_docs/specs/                this file
+```
+
+## Testing
+
+`python3 -m unittest discover _tools/tests` (stdlib). Covered: the converter (each construct, escaping, raw HTML,
+heading ids, line breaks); front matter and every check; the outputs for zero posts (homepage byte-identical to the
+committed one apart from the empty nav regions, no `blog/`) and for fixture posts (archive order and years, feed
+validity as XML, sitemap entries, head tags and their lengths, JSON-LD parses, nav current-page state, the teaser
+cut); `--check` on fresh and stale output. Then a browser look at 1280, 1024, 768, 375 and 360px with a fixture post
+built into a temporary copy, never committed.
+
+## Publishing a post (for the README)
+
+1. Write `_blog/<slug>.md` (and `_blog/<slug>/` for pictures).
+2. `python3 _tools/build.py`, then preview on `python3 -m http.server 8765`.
+3. Commit `_blog/`, `blog/`, `index.html`, `sitemap.xml`, `robots.txt`; push.
+4. Ask Google Search Console to index the post's URL.
+5. A day or two later, paste `_tools/out/<slug>-substack.html` into Substack and send.
