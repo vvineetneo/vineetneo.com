@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Collection, Dict, List, Optional, Tuple
 
 from . import config
-from .posts import IGNORED_FILES, BuildError
+from .posts import BuildError, clutter
 from .site import build, case_renames, exact_file, first_link, owned_files
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,9 +24,9 @@ def _remove_empty_dirs(folder: Path) -> None:
     for here, _, _ in os.walk(folder, topdown=False):
         path = Path(here)
         children = list(path.iterdir())
-        if all(child.name in IGNORED_FILES and child.is_file() and not child.is_symlink() for child in children):
+        if all(clutter(child.name) and child.is_file() and not child.is_symlink() for child in children):
             for child in children:
-                child.unlink()
+                child.unlink(missing_ok=True)  # on exFAT a ._ sidecar goes with its file
             path.rmdir()
 
 
@@ -93,6 +93,8 @@ def _write_teasers(folder: Path, teasers: Dict[str, bytes]) -> None:
         return
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob("*-substack.html"):
+        if clutter(old.name):
+            continue  # a ._ sidecar is the Mac's, and on exFAT it goes with its file
         if old.is_symlink() or old.name not in teasers:
             old.unlink()
     for name, data in teasers.items():

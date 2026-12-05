@@ -8,3 +8,5 @@ __pycache__/
 \#*#
 .#*
 ~$*
+# The ._<name> sidecar a Mac writes beside a file on exFAT or a network drive.
+._*

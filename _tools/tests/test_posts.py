@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from blog.posts import BuildError, load_post, load_posts  # noqa: E402
+from blog.posts import BuildError, clutter, load_post, load_posts  # noqa: E402
 
 GOOD = """---
 title: Mint, clove, saunf, paan
@@ -238,6 +238,12 @@ class SourceFiles(Base):
         for name in (".DS_Store", "Thumbs.db", "desktop.ini"):
             (self.root / "_blog" / name).write_bytes(b"x")
         self.assertEqual([p.slug for p in load_posts(self.root)], ["x"])
+
+    def test_clutter_is_what_finder_and_windows_leave(self):
+        for name in (".DS_Store", "Thumbs.db", "desktop.ini", "._index.html", "._.DS_Store", "._newer"):
+            self.assertTrue(clutter(name), name)
+        for name in ("index.html", ".gitignore", "_x.md", "#x.md#", "x.md~", "~$x.md", ".#x.md"):
+            self.assertFalse(clutter(name), name)
 
     def test_a_post_that_is_a_link_is_refused(self):
         outside = tempfile.TemporaryDirectory()

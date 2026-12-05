@@ -1,3 +1,4 @@
+import contextlib
 import html
 import io
 import json
@@ -10,6 +11,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -1196,6 +1198,99 @@ class LocalFiles(Site):
         self.assertEqual(code, 0, err)
         self.assertFalse(os.path.lexists(self.teasers()))
         self.assertTrue((outside / "old-substack.html").is_file())
+
+    APPLE_DOUBLE = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        "  # what a Mac writes beside a file on exFAT
+
+    def sidecars(self, *paths):
+        for path in paths:
+            (self.root / path).write_bytes(self.APPLE_DOUBLE)
+
+    def test_appledouble_sidecars_in_blog_are_left_alone(self):
+        """On exFAT a Mac keeps a written file's extended attributes in ._<name> beside it."""
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.sidecars("blog/._index.html", "blog/._feed.xml", "blog/._newer", "blog/newer/._index.html")
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertTrue((self.root / "blog" / "newer" / "._index.html").exists())
+
+    def test_a_folder_left_with_only_sidecars_is_removed(self):
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.sidecars("blog/older/._index.html")
+        (self.root / "_blog" / "older.md").unlink()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertFalse((self.root / "blog" / "older").exists())
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_git_add_leaves_sidecars_out(self):
+        self.git("init", "-q")
+        shutil.copyfile(self.REPOSITORY / ".gitignore", self.root / ".gitignore")
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.sidecars("._index.html", "._404.html", "blog/._index.html", "blog/newer/._index.html",
+                      "_blog/._newer.md", "img/._kid.png")
+        added = self.git("add", "--dry-run", "--", ".").splitlines()
+        self.assertTrue(added)
+        self.assertEqual([line for line in added if "/._" in line or "'._" in line], [])
+
+    @contextlib.contextmanager
+    def exfat(self):
+        """A Mac on exFAT, as measured on a disk image: removing a file removes its ._ sidecar too, and a folder
+        lists a sidecar after its file."""
+        real_unlink, real_iterdir, real_glob = Path.unlink, Path.iterdir, Path.glob
+
+        def unlink(path, missing_ok=False):
+            real_unlink(path, missing_ok=missing_ok)
+            sidecar = path.with_name("._" + path.name)
+            if os.path.lexists(sidecar):
+                real_unlink(sidecar)
+
+        def listed(paths):
+            return iter(sorted(paths, key=lambda path: (path.name.startswith("._"), path.name)))
+
+        with mock.patch.object(Path, "unlink", unlink), \
+                mock.patch.object(Path, "iterdir", lambda path: listed(real_iterdir(path))), \
+                mock.patch.object(Path, "glob", lambda path, pattern: listed(real_glob(path, pattern))):
+            yield
+
+    def every_file_with_a_sidecar(self, *folders):
+        for folder in folders:
+            for here, _, names in os.walk(self.root / folder):
+                for name in names:
+                    (Path(here) / ("._" + name)).write_bytes(self.APPLE_DOUBLE)
+
+    def test_on_exfat_removing_a_post_removes_its_page_and_teaser(self):
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.every_file_with_a_sidecar(config.OUTPUT_DIR, config.TEASER_DIR)
+        (self.root / "_blog" / "older.md").unlink()
+        with self.exfat():
+            code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertFalse((self.root / "blog" / "older").exists())
+        self.assertFalse(os.path.lexists(self.teasers() / "older-substack.html"))
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_on_exfat_a_folder_of_finder_files_and_their_sidecars_is_removed(self):
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.sidecars("blog/older/.DS_Store", "blog/older/._.DS_Store")
+        (self.root / "_blog" / "older.md").unlink()
+        with self.exfat():
+            code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertFalse((self.root / "blog" / "older").exists())
+
+    def test_a_teasers_sidecar_is_left_alone(self):
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.every_file_with_a_sidecar(config.TEASER_DIR)
+        (self.root / "_blog" / "older.md").unlink()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertEqual(sorted(p.name for p in self.teasers().iterdir()),
+                         ["._newer-substack.html", "._older-substack.html", "newer-substack.html"])
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from . import config, pages
 from .images import image_size
-from .posts import IGNORED_FILES, BuildError, Post, load_posts, nfc
+from .posts import BuildError, Post, clutter, load_posts, nfc
 
 SKIP_SCHEMES = re.compile(r"^([a-z][a-z0-9+.-]*:|//)", re.I)
 OUR_IMG = re.compile(r'<img src="([^"]*)" alt="([^"]*)">')
@@ -296,8 +296,8 @@ def _name_on_disk(root: Path, rel: str, listings) -> Optional[str]:
 
 
 def owned_files(root: Path) -> Set[str]:
-    """Files on disk the build owns and may remove: everything under blog/, and every symbolic link there (a link
-    is listed, never followed, so the build removes it rather than writing through it)."""
+    """Files on disk the build owns and may remove: everything under blog/ but Finder's clutter, and every symbolic
+    link there (a link is listed, never followed, so the build removes it rather than writing through it)."""
     folder = Path(root) / config.OUTPUT_DIR
     if folder.is_symlink():
         return {config.OUTPUT_DIR}
@@ -308,6 +308,6 @@ def owned_files(root: Path) -> Set[str]:
         base = Path(here)
         for name in dirs + names:
             path = base / name
-            if path.is_symlink() or (name in names and name not in IGNORED_FILES and path.is_file()):
+            if path.is_symlink() or (name in names and not clutter(name) and path.is_file()):
                 found.add(nfc(path.relative_to(root).as_posix()))
     return found
