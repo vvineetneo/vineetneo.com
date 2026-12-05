@@ -33,7 +33,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    (the share card's picture; by default the site's own card, `img/og-default.png`) and `draft: true`.
 
 2. Pictures go in `_blog/<slug>/` (`_blog/mint-clove/jars.jpg`, written `![Four jars of beads](jars.jpg)`).
-   Every picture needs its alt text. Site-wide pictures can be linked from `/img/`. Name files without a leading
+   Every picture needs its alt text, an `<img>` in raw HTML too: `alt="what it shows"`, or `alt=""` for one that is
+   only decoration. Site-wide pictures can be linked from `/img/`. Name files without a leading
    `_`, `.`, `#` or `~` (cameras write `_DSC0042.JPG`: rename it), since GitHub Pages won't publish those, and write
    names in their exact case: the live site is case-sensitive even though a Mac is not. No file or folder at the top of
    the folder may be called `index.html`, in any case: that is the post's own page. Copy a picture in, never link it (`ln -s`): git
@@ -50,7 +51,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    ```
 
    then open `http://localhost:8765/blog/`. The build stops, and writes nothing, if anything is wrong: a missing
-   field, a description or title too long, a link or picture that points at nothing, a `#` heading.
+   field, a description or title too long, a link or picture that points at nothing, a picture without alt text, a
+   `#` heading, a heading that skips a level.
 
 4. Commit and push: `_blog/`, `blog/`, `index.html`, `404.html`, `sitemap.xml`, `robots.txt`, and any new picture
    in `img/`. (The first post changes `404.html` and `index.html` too: both get the nav.)
@@ -69,7 +71,7 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 | --- | --- |
 | A blank line | a new paragraph |
 | Two spaces or `\` at the end of a line | a line break |
-| `## Heading` (to `####`) | a heading (the post's title is its only `#`) |
+| `## Heading` (to `####`) | a heading (the post's title is its only `#`, so the first is `##`; go one level deeper at a time, counting any `<h2>` to `<h6>` in raw HTML) |
 | `**bold**`, `*italic*`, `` `code` `` | bold, italic, code |
 | `[text](https://…)`, `[text](/blog/other-post/)` | a link |
 | `![what it shows](picture.jpg)` | a picture, sized from the file |

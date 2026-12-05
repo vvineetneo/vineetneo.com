@@ -119,7 +119,7 @@ class Blocks(unittest.TestCase):
 
     def test_fenced_code_is_escaped(self):
         self.assertEqual(html("```python\nif a < b:\n    print('**x**')\n```"),
-                         "<pre><code class=\"language-python\">if a &lt; b:\n    print('**x**')</code></pre>")
+                         "<pre tabindex=\"0\"><code class=\"language-python\">if a &lt; b:\n    print('**x**')</code></pre>")
 
     def test_unclosed_fence_is_refused(self):
         with self.assertRaises(MarkdownError):
@@ -185,8 +185,8 @@ class ReviewFixes(unittest.TestCase):
 
     def test_fence_with_any_info_string(self):
         self.assertEqual(html("```c#\nvar a = 1;\n```\n\nProse.\n\n```js title=app.js\nlet b;\n```"),
-                         '<pre><code class="language-c#">var a = 1;</code></pre>\n<p>Prose.</p>\n'
-                         '<pre><code class="language-js">let b;</code></pre>')
+                         '<pre tabindex="0"><code class="language-c#">var a = 1;</code></pre>\n<p>Prose.</p>\n'
+                         '<pre tabindex="0"><code class="language-js">let b;</code></pre>')
 
     def test_backtick_fence_info_cannot_hold_backticks(self):
         self.assertEqual(html("```a`b```"), "<p><code>a`b</code></p>")
@@ -285,6 +285,144 @@ class SecondReview(unittest.TestCase):
         self.assertEqual(html("`a`  \nb\\\nc"), "<p><code>a</code><br>\nb<br>\nc</p>")
         self.assertEqual(html("- one  \ntwo"), "<ul>\n<li>one<br>\ntwo</li>\n</ul>")
         self.assertEqual(html("Ends in a backslash\\"), "<p>Ends in a backslash\\</p>")
+
+
+class RawTags(unittest.TestCase):
+    """Raw HTML's addresses are read from its real tags only: never from comments or text (third review)."""
+
+    def test_commented_out_tag_is_not_checked(self):
+        for text in ('<!-- <img src="old-chart.png" alt="Old chart"> -->',
+                     '<!--\nold note\n<img src="old-chart.png" alt="Old chart"> -->',
+                     '<!-- <a href="javascript:alert(1)">x</a> -->'):
+            with self.subTest(text=text):
+                out = render(text)
+                self.assertEqual((out.images, out.links), ([], []))
+
+    def test_code_shown_as_text_in_a_table_is_not_checked(self):
+        out = render('<table>\n<tr><td>src</td><td><code>src="logo.png"</code></td></tr>\n'
+                     '<tr><td><code>&lt;img src="logo.png"&gt;</code></td><td><code>href=/old-page</code></td></tr>\n'
+                     '</table>')
+        self.assertEqual((out.images, out.links), ([], []))
+
+    def test_words_inside_an_attribute_value_are_not_checked(self):
+        out = render('<figure><img src="a.png" alt="write src=b.png here" data-src="lazy.png"></figure>')
+        self.assertEqual(out.images, [("a.png", 1)])
+
+    def test_malformed_tags_a_browser_follows_are_still_checked(self):
+        self.assertEqual(render('<div><img src="m.png"alt="x"></div>').images, [("m.png", 1)])
+        self.assertEqual(render("<div><a href=\"q/\" title=it's>q</a></div>").links, [("q/", 1)])
+        self.assertEqual(render('<div><a title="a > b" href="r/">r</a></div>').links, [("r/", 1)])
+        self.assertEqual(render('<DIV><IMG SRC="u.png" ALT="u"></DIV>').images, [("u.png", 1)])
+        self.assertEqual(render('<figure><img src="v.png" alt="v"\n\nNext.').images, [("v.png", 1)])
+
+    def test_a_tag_over_several_lines_is_checked_on_its_attribute_line(self):
+        self.assertEqual(render('<figure>\n<img\n  src="chart.png"\n  alt="A chart">\n</figure>').images,
+                         [("chart.png", 3)])
+        with self.assertRaises(MarkdownError) as caught:
+            render('Intro.\n\n<p><a\n  href="javascript:alert(1)">x</a></p>')
+        self.assertEqual(caught.exception.line, 4)
+
+    def test_addresses_report_their_own_line(self):
+        self.assertEqual(render('<div>\n<p>x</p>\n<a href="b/">b</a>\n</div>').links, [("b/", 3)])
+        self.assertEqual(render('<div>\n<!--\n\nx\n-->\n<a href="c/">c</a> <img src="d.png" alt="d">\n</div>').links,
+                         [("c/", 6)])
+        self.assertEqual(render('Intro.\n\n> <div>\n> <a href="e/">e</a>\n> </div>').links, [("e/", 4)])
+
+    def test_a_tag_with_no_closing_bracket_is_fast(self):
+        import time
+        start = time.perf_counter()
+        render("<div " + 'a="x" b = y ' * 3000)
+        render("<div>" + "<x a=b " * 3000)
+        self.assertLess(time.perf_counter() - start, 1.0)
+
+    def test_heading_ids_ignore_ids_written_only_as_code_or_text(self):
+        for text in ('Jump to [the setup](#setup).\n\n## Setup\n\n```html\n<section id="setup">\n```',
+                     '## Setup\n\nUse `<a id="setup">` for it.',
+                     '## Setup\n\nWrite id="setup" in prose.',
+                     '## Setup\n\n<div data-id="setup">x</div>',
+                     '## Setup\n\n<!-- <div id="setup"> -->'):
+            with self.subTest(text=text):
+                self.assertIn('<h2 id="setup">Setup</h2>', html(text))
+
+    def test_heading_ids_skip_every_id_in_raw_tags(self):
+        self.assertTrue(html('## Results\n\n<div id=results>x</div>').startswith('<h2 id="results-2">'))
+        self.assertTrue(html("## Note\n\n> <div id='note'>x</div>").startswith('<h2 id="note-2">'))
+        self.assertTrue(html('<p id="intro">x</p>\n\n## Intro').endswith('<h2 id="intro-2">Intro</h2>'))
+
+
+class Accessibility(unittest.TestCase):
+    """Rules from the accessibility review, each pinned by a test."""
+
+    def test_raw_img_needs_alt_text(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render('Intro.\n\n<figure>\n<img src="/img/airframe.jpg">\n<figcaption>The airframe</figcaption>\n</figure>')
+        self.assertEqual(caught.exception.line, 4)
+        self.assertIn('/img/airframe.jpg', caught.exception.message)
+        self.assertIn('alt="what it shows"', caught.exception.message)
+        for text in ('<p><img src="a.png" data-alt="x"></p>', '<p><img src="a.png" title="alt=x"></p>',
+                     '<P><IMG SRC="a.png"></P>', '<picture><source srcset="a.webp"><img srcset="a.png"></picture>'):
+            with self.subTest(text=text), self.assertRaises(MarkdownError):
+                render(text)
+
+    def test_raw_img_with_alt_or_marked_as_decoration_builds(self):
+        for text in ('<figure><img src="a.png" alt="A chart"></figure>', '<figure><img src="a.png" ALT=""></figure>',
+                     '<figure><img src="a.png" alt></figure>', '<!-- <img src="a.png"> -->',
+                     '<p>Write <code>&lt;img src="a.png"&gt;</code> with alt text.</p>'):
+            with self.subTest(text=text):
+                render(text)
+
+    def test_a_heading_may_not_skip_a_level(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render("Intro.\n\n### Straight to three")
+        self.assertEqual(caught.exception.line, 3)
+        self.assertIn("use ## here", caught.exception.message)
+        with self.assertRaises(MarkdownError) as caught:
+            render("## Two\n\nText.\n\n#### Four")
+        self.assertEqual(caught.exception.line, 5)
+        self.assertIn("use ### here", caught.exception.message)
+        with self.assertRaises(MarkdownError):
+            render("## Two\n\n> #### Quoted four")
+
+    def test_a_code_block_takes_keyboard_focus(self):
+        """A wide block scrolls sideways; Safari lets a keyboard reach it only when it can take focus."""
+        self.assertEqual(html("```\nx\n```"), '<pre tabindex="0"><code>x</code></pre>')
+        self.assertEqual(html("> ~~~\n> y\n> ~~~"), '<blockquote>\n<pre tabindex="0"><code>y</code></pre>\n</blockquote>')
+
+    def test_headings_may_step_back_up_any_number_of_levels(self):
+        self.assertEqual(html("## A\n### B\n#### C\n## D\n### E"),
+                         '<h2 id="a">A</h2>\n<h3 id="b">B</h3>\n<h4 id="c">C</h4>\n<h2 id="d">D</h2>\n<h3 id="e">E</h3>')
+
+    def test_a_markdown_heading_may_go_one_level_under_a_raw_one(self):
+        """A raw <h2> is a real heading on the page, so a ### under it is in order."""
+        for text in ('<h2 id="setup-steps">Setup</h2>\n\n### Details\n\nText.',
+                     '<H2>Setup</H2>\n\n### Details',
+                     '<section>\n<h2>Setup</h2>\n<p>x</p>\n</section>\n\n### Details',
+                     '## A\n\n<div><h3>B</h3><h4>C</h4></div>\n\n## D\n\n### E',
+                     '> <h2>Quoted</h2>\n\n### Details'):
+            with self.subTest(text=text):
+                render(text)
+
+    def test_a_heading_may_not_skip_a_level_under_a_raw_one(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render("<h2>A</h2>\n\n#### B")
+        self.assertEqual(caught.exception.line, 3)
+        self.assertIn("under the <h2> above, use ### here", caught.exception.message)
+
+    def test_a_raw_heading_may_not_skip_a_level(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render("Intro.\n\n<h4>Four</h4>")
+        self.assertEqual(caught.exception.line, 3)
+        self.assertIn("under the post's title (its #), use <h2> here", caught.exception.message)
+        with self.assertRaises(MarkdownError) as caught:
+            render("## Two\n\n<div>\n<p>x</p>\n<h4>Four</h4>\n</div>")
+        self.assertEqual(caught.exception.line, 5)
+        self.assertIn("under the ## heading above, use <h3> here", caught.exception.message)
+        with self.assertRaises(MarkdownError):
+            render("<section><h2>A</h2><h4>B</h4></section>")
+
+    def test_a_commented_out_raw_heading_does_not_count(self):
+        render("<!-- <h4>Later</h4> -->\n\n## Two")
+        render('<p>Write <code>&lt;h4&gt;</code> for a small heading.</p>\n\n## Two')
 
 
 if __name__ == "__main__":

@@ -31,8 +31,16 @@ QUOTE = re.compile(r"^ {0,3}> ?(.*)$")
 BULLET = re.compile(r"^ {0,3}([-*+])[ \t]+(.*)$")
 ORDERED = re.compile(r"^ {0,3}(\d{1,9})([.)])[ \t]+(.*)$")
 INDENTED = re.compile(r"^(\s{2,}|\t)")
-RAW_URL = re.compile(r"""\b(srcset|src|href|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""", re.I)
-RAW_ID = re.compile(r"""\bid\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+# Raw HTML is read as a browser reads it, so the build checks only what a page really loads: comments are blanked
+# out first, then each start tag runs from its name to the first > outside a quoted value, even a malformed one (no
+# space between attributes, a quote inside an unquoted value), or to the block's end, as an unclosed tag runs on in a
+# browser. So a tag always matches, and the scan stays linear however broken the tags are. Text, code shown as text
+# included, has no "<" followed by a letter, so it is never read as a tag.
+COMMENT = re.compile(r"<!--(?:-?>|.*?(?:-->|\Z))", re.S)
+ATTR = re.compile(r"""([^\s/>][^\s/>=]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*)))?""", re.A)
+TAG = re.compile(r"<([A-Za-z][^\s/>]*)((?:[\s/]|" + ATTR.pattern + r")*)(?:>|\Z)", re.A)
+RAW_HEADING = re.compile(r"h[2-6]")
+RAW_URL_KINDS = {"href": "link", "xlink:href": "link", "src": "image", "srcset": "image", "poster": "image"}
 
 URL = r"((?:[^()\s]|\([^()\s]*\))+)"
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
@@ -43,6 +51,8 @@ STRONG = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", re.S)
 EM = re.compile(r"(?<![\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])", re.S)
 TOKEN = re.compile("\x00(\\d+)\x00")
 BREAK = "\x01"
+ID_SLOT = "\x02"  # stands in for a heading's id until every id in the raw HTML is known
+SLOT = re.compile(ID_SLOT + r"(\d+)" + ID_SLOT)
 HARD_BREAK = re.compile(r" {2,}\n|\\\n")
 UNSAFE_SCHEME = re.compile(r"^\s*(javascript|vbscript|data)\s*:", re.I)
 
@@ -74,6 +84,9 @@ def attr(text: str) -> str:
 class _Renderer:
     def __init__(self):
         self.ids = set(RESERVED_IDS)
+        self.headings: List[str] = []
+        self.level = 1  # the last heading's level, Markdown's or raw HTML's; the post's title is its h1
+        self.above = "the post's title (its #)"
         self.links: List[Tuple[str, int]] = []
         self.images: List[Tuple[str, int]] = []
 
@@ -162,14 +175,44 @@ class _Renderer:
             parts.append(text)
         return "<p>" + self.inline("\n".join(parts), lines[0][0]) + "</p>"
 
-    def raw_urls(self, text: str, line: int) -> None:
-        for m in RAW_URL.finditer(text):
-            name = m.group(1).lower()
-            value = next(g for g in m.groups()[1:] if g is not None)
-            urls = [c.split()[0] for c in value.split(",") if c.strip()] if name == "srcset" else [value]
-            for url in urls:
-                self.check_url(url, line)
-                (self.links if name == "href" else self.images).append((url, line))
+    def step(self, level: int, line: int, raw: bool) -> None:
+        """Follow the page's outline: a heading, Markdown's or raw HTML's, may go one level deeper than the one
+        above it, and back up any number of levels."""
+        if level > self.level + 1:
+            use = f"<h{self.level + 1}>" if raw else "#" * (self.level + 1)
+            raise MarkdownError(line, f"this heading skips a level: under {self.above}, use {use} here")
+        self.level = level
+        self.above = f"the <h{level}> above" if raw else f"the {'#' * level} heading above"
+
+    def raw_tags(self, block: str, line: int) -> None:
+        """Read a raw HTML block's start tags, comments and text skipped: check their pictures' alt text, their
+        addresses and their headings' levels, and keep their ids from headings. `line` is the block's first line."""
+        block = COMMENT.sub(lambda c: re.sub(r"[^\n]", " ", c.group(0)), block)
+        for tag in TAG.finditer(block):
+            attrs = [(a.group(1).lower(), next((g for g in a.groups()[1:] if g is not None), None),
+                      tag.start(2) + a.start()) for a in ATTR.finditer(tag.group(2))]
+            element = tag.group(1).lower()
+            if RAW_HEADING.fullmatch(element):
+                self.step(int(element[1]), line + block.count("\n", 0, tag.start()), raw=True)
+            if element == "img" and "alt" not in (name for name, _, _ in attrs):
+                src = next((value for name, value, _ in attrs if name == "src" and value), None)
+                what = f"the image {src}" if src else "this <img>"
+                raise MarkdownError(line + block.count("\n", 0, tag.start()),
+                                    f'{what} needs alt text: add alt="what it shows" to its <img>, '
+                                    f'or alt="" if it is only decoration')
+            for name, value, start in attrs:
+                if value is None:
+                    continue
+                if name == "id":
+                    self.ids.add(html.unescape(value))
+                kind = RAW_URL_KINDS.get(name)
+                if kind is None:
+                    continue
+                n = line + block.count("\n", 0, start)
+                urls = [c.split()[0] for c in value.split(",") if c.strip()] if name == "srcset" else [value]
+                for url in urls:
+                    self.check_url(url, n)
+                    (self.links if kind == "link" else self.images).append((url, n))
 
     def raw_block(self, lines: List[Tuple[int, str]], i: int) -> Tuple[str, int]:
         """A raw HTML block from line i: to the next blank line, or past it while a comment is open. A block that
@@ -185,7 +228,6 @@ class _Renderer:
                                                      "not inside one")
                 break
             raw.append(lines[i][1])
-            self.raw_urls(lines[i][1], lines[i][0])
             i += 1
             joined = "\n".join(raw)
             if joined.rfind("<!--") > joined.rfind("-->"):
@@ -197,7 +239,9 @@ class _Renderer:
                 continue
             if comment and raw[-1].rstrip().endswith("-->"):
                 break
-        return "\n".join(raw), i
+        block = "\n".join(raw)
+        self.raw_tags(block, number)
+        return block, i
 
     def blocks(self, lines: List[Tuple[int, str]], top: bool) -> Tuple[List[str], Optional[int]]:
         out: List[str] = []
@@ -240,7 +284,9 @@ class _Renderer:
                     close = marker if len(marker) <= 5 else f"a line of {len(marker)} {marker[0]} characters"
                     raise MarkdownError(number, f"this code block never closes: add {close} on a line of its own")
                 cls = f' class="language-{attr(lang)}"' if lang else ""
-                out.append(f"<pre><code{cls}>" + escape("\n".join(body)) + "</code></pre>")
+                # tabindex: a wide block scrolls sideways, and Safari lets a keyboard scroll it only when it can
+                # take focus (Chrome and Firefox make such a block focusable by themselves).
+                out.append(f'<pre tabindex="0"><code{cls}>' + escape("\n".join(body)) + "</code></pre>")
                 i += 1
                 continue
 
@@ -252,10 +298,12 @@ class _Renderer:
                     raise MarkdownError(number, "a post's # heading is its title, set in the front matter; use ## here")
                 if level > 4:
                     raise MarkdownError(number, "headings go to #### at most")
+                self.step(level, number, raw=False)
                 inner = self.inline((heading.group(2) or "").strip(), number)
                 if not inner:
                     raise MarkdownError(number, "this heading is empty")
-                out.append(f'<h{level} id="{self.heading_id(inner)}">{inner}</h{level}>')
+                out.append(f'<h{level} id="{ID_SLOT}{len(self.headings)}{ID_SLOT}">{inner}</h{level}>')
+                self.headings.append(inner)
                 i += 1
                 continue
 
@@ -342,9 +390,13 @@ class _Renderer:
 
 def render(text: str) -> Rendered:
     """Turn a post's Markdown body into HTML. Raises MarkdownError with a 1-based line number."""
-    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "").replace(BREAK, "")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    for control in ("\x00", BREAK, ID_SLOT):
+        text = text.replace(control, "")
     lines = list(enumerate(text.split("\n"), start=1))
     renderer = _Renderer()
-    renderer.ids.update(m.group(1) if m.group(1) is not None else m.group(2) for m in RAW_ID.finditer(text))
     blocks, more = renderer.blocks(lines, top=True)
+    # Headings take their ids last, so they avoid every id in the post's raw HTML, above them or below.
+    ids = [renderer.heading_id(inner) for inner in renderer.headings]
+    blocks = [SLOT.sub(lambda m: ids[int(m.group(1))], block) for block in blocks]
     return Rendered("\n".join(blocks), blocks, more, renderer.links, renderer.images)
