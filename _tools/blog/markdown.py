@@ -173,13 +173,19 @@ class _Renderer:
         return "<p>" + self.inline("\n".join(parts), lines[0][0]) + "</p>"
 
     def raw_tags(self, block: str, line: int) -> None:
-        """Read a raw HTML block's start tags, comments and text skipped: check their addresses and keep their ids
-        from headings. `line` is the block's first line."""
+        """Read a raw HTML block's start tags, comments and text skipped: check their pictures' alt text and their
+        addresses, and keep their ids from headings. `line` is the block's first line."""
         block = COMMENT.sub(lambda c: re.sub(r"[^\n]", " ", c.group(0)), block)
         for tag in TAG.finditer(block):
-            for a in ATTR.finditer(tag.group(2)):
-                name = a.group(1).lower()
-                value = next((g for g in a.groups()[1:] if g is not None), None)
+            attrs = [(a.group(1).lower(), next((g for g in a.groups()[1:] if g is not None), None),
+                      tag.start(2) + a.start()) for a in ATTR.finditer(tag.group(2))]
+            if tag.group(1).lower() == "img" and "alt" not in (name for name, _, _ in attrs):
+                src = next((value for name, value, _ in attrs if name == "src" and value), None)
+                what = f"the image {src}" if src else "this <img>"
+                raise MarkdownError(line + block.count("\n", 0, tag.start()),
+                                    f'{what} needs alt text: add alt="what it shows" to its <img>, '
+                                    f'or alt="" if it is only decoration')
+            for name, value, start in attrs:
                 if value is None:
                     continue
                 if name == "id":
@@ -187,7 +193,7 @@ class _Renderer:
                 kind = RAW_URL_KINDS.get(name)
                 if kind is None:
                     continue
-                n = line + block.count("\n", 0, tag.start(2) + a.start())
+                n = line + block.count("\n", 0, start)
                 urls = [c.split()[0] for c in value.split(",") if c.strip()] if name == "srcset" else [value]
                 for url in urls:
                     self.check_url(url, n)

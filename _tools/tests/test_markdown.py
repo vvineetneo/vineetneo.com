@@ -350,5 +350,27 @@ class RawTags(unittest.TestCase):
         self.assertTrue(html('<p id="intro">x</p>\n\n## Intro').endswith('<h2 id="intro-2">Intro</h2>'))
 
 
+class Accessibility(unittest.TestCase):
+    """Rules from the accessibility review, each pinned by a test."""
+
+    def test_raw_img_needs_alt_text(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render('Intro.\n\n<figure>\n<img src="/img/airframe.jpg">\n<figcaption>The airframe</figcaption>\n</figure>')
+        self.assertEqual(caught.exception.line, 4)
+        self.assertIn('/img/airframe.jpg', caught.exception.message)
+        self.assertIn('alt="what it shows"', caught.exception.message)
+        for text in ('<p><img src="a.png" data-alt="x"></p>', '<p><img src="a.png" title="alt=x"></p>',
+                     '<P><IMG SRC="a.png"></P>', '<picture><source srcset="a.webp"><img srcset="a.png"></picture>'):
+            with self.subTest(text=text), self.assertRaises(MarkdownError):
+                render(text)
+
+    def test_raw_img_with_alt_or_marked_as_decoration_builds(self):
+        for text in ('<figure><img src="a.png" alt="A chart"></figure>', '<figure><img src="a.png" ALT=""></figure>',
+                     '<figure><img src="a.png" alt></figure>', '<!-- <img src="a.png"> -->',
+                     '<p>Write <code>&lt;img src="a.png"&gt;</code> with alt text.</p>'):
+            with self.subTest(text=text):
+                render(text)
+
+
 if __name__ == "__main__":
     unittest.main()

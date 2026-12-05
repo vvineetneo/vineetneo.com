@@ -29,7 +29,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    (the share card's picture; by default the site's own card, `img/og-default.png`) and `draft: true`.
 
 2. Pictures go in `_blog/<slug>/` (`_blog/mint-clove/jars.jpg`, written `![Four jars of beads](jars.jpg)`).
-   Every picture needs its alt text. Site-wide pictures can be linked from `/img/`. Name files without a leading
+   Every picture needs its alt text, an `<img>` in raw HTML too: `alt="what it shows"`, or `alt=""` for one that is
+   only decoration. Site-wide pictures can be linked from `/img/`. Name files without a leading
    `_`, `.`, `#` or `~` (cameras write `_DSC0042.JPG`: rename it), since GitHub Pages won't publish those, and write
    names in their exact case: the live site is case-sensitive even though a Mac is not.
 
@@ -41,7 +42,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    ```
 
    then open `http://localhost:8765/blog/`. The build stops, and writes nothing, if anything is wrong: a missing
-   field, a description or title too long, a link or picture that points at nothing, a `#` heading.
+   field, a description or title too long, a link or picture that points at nothing, a picture without alt text, a
+   `#` heading.
 
 4. Commit and push: `_blog/`, `blog/`, `index.html`, `404.html`, `sitemap.xml`, `robots.txt`, and any new picture
    in `img/`. (The first post changes `404.html` and `index.html` too: both get the nav.)
