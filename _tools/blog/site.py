@@ -91,6 +91,11 @@ class _Published:
         return rel not in self.composed and rel.lower() not in self.folded
 
 
+def _check_ignore(rel: str) -> str:
+    """The hint that names the rule git ignores a file by."""
+    return f"git check-ignore -v {shlex.quote(rel)} names the rule"
+
+
 def _target(site_path: str, files: Dict[str, bytes], published) -> Optional[str]:
     """The file a site path reaches: one this build writes, or one git will publish. None when there is none."""
     rel = site_path.lstrip("/")
@@ -158,6 +163,10 @@ def build(root: Path, drafts: bool = False) -> Outputs:
     published = _Published(root)
     sources: Dict[str, str] = {}
     for post in posts:
+        own = f"{config.SOURCE_DIR}/{post.source.name}"
+        if not post.draft and published.ignores(own):  # a draft is only ever previewed
+            problems.append(f"{own}: git ignores this file, so it would not be committed, and a build from a fresh "
+                            f"clone would unpublish the post; {_check_ignore(own)}")
         pages_named = set()
         for asset in post.assets:
             source = f"{config.SOURCE_DIR}/{post.slug}/{asset}"
@@ -172,9 +181,9 @@ def build(root: Path, drafts: bool = False) -> Outputs:
             if not publishable(asset):
                 problems.append(f"{source}: GitHub Pages will not publish a name starting with _ . # or ~; rename it")
                 continue
-            if not post.draft and published.ignores(source):  # a draft is only ever previewed
+            if not post.draft and published.ignores(source):
                 problems.append(f"{source}: git ignores this file, so it would not be published; "
-                                f"git check-ignore -v {shlex.quote(source)} names the rule")
+                                f"{_check_ignore(source)}")
                 continue
             output = f"{config.OUTPUT_DIR}/{post.slug}/{asset}"
             files[output] = (root / source).read_bytes()

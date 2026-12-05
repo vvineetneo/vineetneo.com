@@ -1079,5 +1079,41 @@ class Accessibility(Site):
         self.assertNotIn("#nav [aria-current]{color", css)
 
 
+
+class LocalFiles(Site):
+    """What git leaves out of the public repository, and the build's local files: a post's own .md that git
+    ignores, editors' leftovers, the teasers in _tools/out/ and the Mac's AppleDouble sidecars."""
+
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                               "-c", "commit.gpgsign=false", *args],
+                              cwd=self.root, check=True, capture_output=True, text=True).stdout
+
+    def test_a_published_post_git_ignores_is_refused(self):
+        self.git("init", "-q")
+        (self.root / ".git" / "info" / "exclude").write_text("/_blog/secret-*.md\n")
+        self.write("secret-plan", post())
+        found = self.problems()
+        self.assertIn("_blog/secret-plan.md: git ignores this file", found)
+        self.assertIn("git check-ignore -v _blog/secret-plan.md", found)
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertFalse((self.root / "blog").exists())
+
+    def test_a_draft_git_ignores_still_previews(self):
+        self.git("init", "-q")
+        (self.root / ".git" / "info" / "exclude").write_text("/_blog/secret-*.md\n")
+        self.write("secret-plan", post(extra="draft: true\n"))
+        build(self.root)
+        self.assertIn("blog/secret-plan/index.html", build(self.root, drafts=True).files)
+
+    def test_an_ignored_post_git_already_tracks_is_fine(self):
+        self.git("init", "-q")
+        self.write("tracked", post())
+        self.git("add", "_blog/tracked.md")
+        (self.root / ".git" / "info" / "exclude").write_text("*.md\n")
+        self.assertIn("blog/tracked/index.html", build(self.root).files)
+
+
 if __name__ == "__main__":
     unittest.main()
