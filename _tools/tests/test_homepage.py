@@ -1,5 +1,5 @@
 """The homepage, which is written by hand: its pictures (every file is there, every <img> carries its size, the load
-hints stay where they belong), and the drone that stands in for the pointer."""
+hints stay where they belong), the drone that stands in for the pointer, and the size of its small targets."""
 
 import re
 import sys
@@ -193,6 +193,17 @@ class Pointer(unittest.TestCase):
         """With the system pointer hidden, a pen that the drone ignores leaves no pointer at all. A finger has no
         hovering pointer to replace, so touch is the one kind left out."""
         self.assertEqual(re.findall(r"pointerType\s*([!=]==?)\s*'(\w+)'", script()), [("===", "touch")])
+
+
+class Targets(unittest.TestCase):
+    def test_a_caption_link_clears_the_picture_link_above_it(self):
+        """WCAG 2.5.8: a 24px circle centred on the caption link "ROUN 1015 drone" (13px tall at 11px Verdana) must
+        not reach the picture link above it, which opens the zoom rather than going where the caption goes. Measured
+        in Chrome at 1280 and 375px: with a 4px margin the link's centre sat 11.5px below the picture; at 6px it is
+        13.5px. A larger caption or a smaller margin needs measuring again."""
+        caption = rule("figcaption")
+        self.assertEqual((caption["font-size"], caption["line-height"]), ("11px", "1.5"))
+        self.assertGreaterEqual(int(caption["margin-top"].rstrip("px")), 6)
 
 
 if __name__ == "__main__":
