@@ -1016,6 +1016,15 @@ class FeedAddresses(Site):
                 self.assertNotIn("=pic.jpg", text)
         self.assertIn("<img src=pic.jpg alt=", page)
 
+    def test_a_picture_after_a_comment_a_browser_closes_becomes_absolute(self):
+        self.asset("a", "pic.jpg", png(10, 10))
+        page, feed, teaser = self.built('<div><!-- a --!><img src="pic.jpg" alt="p"><!-- b --></div>\n\n'
+                                        '<div><? <!-- ?><img src="pic.jpg" alt="q"><!-- --></div>')
+        for name, text in (("feed", feed), ("teaser", teaser)):
+            with self.subTest(name):
+                self.assertEqual(text.count(f'<img src="{self.BASE}pic.jpg"'), 2)
+                self.assertNotIn('src="pic.jpg"', text)
+
     def test_absolutize_reads_unquoted_values_whole(self):
         self.assertEqual(absolutize('<img src=chart.png alt=x><a href=p?a=b&amp;c=d>y</a>', self.BASE),
                          f'<img src="{self.BASE}chart.png" alt=x><a href="{self.BASE}p?a=b&amp;c=d">y</a>')

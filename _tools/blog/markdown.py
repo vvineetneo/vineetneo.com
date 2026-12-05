@@ -33,16 +33,21 @@ BULLET = re.compile(r"^ {0,3}([-*+])[ \t]+(.*)$")
 ORDERED = re.compile(r"^ {0,3}(\d{1,9})([.)])[ \t]+(.*)$")
 INDENTED = re.compile(r"^(\s{2,}|\t)")
 # Raw HTML is read as a browser reads it, so the build checks only what a page really loads, and the feed makes
-# absolute exactly what the build checked (start_tags, below, serves both). Comments and start tags are read in one
-# pass from the left, as a browser's tokenizer meets them: a comment is stepped over whole, and a "<!--" inside a
-# quoted value is part of its tag. Each start tag runs from its name to the first > outside a quoted value, even a
-# malformed one (no space between attributes, a quote inside an unquoted value), or to the end, as an unclosed tag
-# runs on in a browser. So a tag always matches, and the scan stays linear however broken the tags are. Text, code
-# shown as text included, has no "<" followed by a letter, so it is never read as a tag.
-COMMENT = re.compile(r"<!--(?:-?>|.*?(?:-->|\Z))", re.S)
+# absolute exactly what the build checked (start_tags, below, serves both). Comments and tags are read in one pass
+# from the left, as a browser's tokenizer meets them: a comment is stepped over whole, and a "<!--" inside a quoted
+# value is part of its tag. A comment ends at the first --> or --!>, or at once as <!--> or <!--->; one never closed
+# runs to the end, its group "open" set. What a browser reads as a bogus comment or a doctype (<?…>, <!…>, </ and no
+# letter) ends at the first >, so a "<!--" inside one opens nothing. Each start or end tag runs from its name to the
+# first > outside a quoted value, even a malformed one (no space between attributes, a quote inside an unquoted
+# value), or to the end, as an unclosed tag runs on in a browser. So a tag always matches, and the scan stays linear
+# however broken the tags are. Text, code shown as text included, has no "<" followed by a letter, so it is never
+# read as a tag.
+COMMENT = re.compile(r"<!--(?:-?>|.*?(?:--!?>|(?P<open>\Z)))", re.S)
+BOGUS = re.compile(r"<(?:!(?!--)|\?|/(?![A-Za-z]))[^>]*(?:>|\Z)")
 ATTR = re.compile(r"""([^\s/>][^\s/>=]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*)))?""", re.A)
-TAG = re.compile(r"<([A-Za-z][^\s/>]*)((?:[\s/]|" + ATTR.pattern + r")*)(?:>|\Z)", re.A)
-MARKUP = re.compile(TAG.pattern + "|" + COMMENT.pattern, re.A | re.S)  # a comment matches with group 1 None
+# Group 1 is the tag's name, an end tag's with its "/".
+TAG = re.compile(r"<(/?[A-Za-z][^\s/>]*)((?:[\s/]|" + ATTR.pattern + r")*)(?:>|\Z)", re.A)
+MARKUP = re.compile("|".join((TAG.pattern, COMMENT.pattern, BOGUS.pattern)), re.A | re.S)  # group 1 None: no tag
 RAW_HEADING = re.compile(r"h[2-6]")
 RAW_URL_KINDS = {"href": "link", "xlink:href": "link", "src": "image", "srcset": "image", "poster": "image"}
 # Addresses a browser runs or loads that the build does not look for as a link or file (a form's, an embed's): their
@@ -95,9 +100,9 @@ class Rendered:
 
 
 def start_tags(text: str) -> Iterator[re.Match]:
-    """The start tags in HTML, comments stepped over. Group 1 is a tag's name, group 2 its attributes, which ATTR
-    reads one by one: its groups are the name, then the value in double quotes, in single quotes or bare."""
-    return (m for m in MARKUP.finditer(text) if m.group(1) is not None)
+    """The start tags in HTML, comments and end tags stepped over. Group 1 is a tag's name, group 2 its attributes,
+    which ATTR reads one by one: its groups are the name, then the value in double quotes, in single quotes or bare."""
+    return (m for m in MARKUP.finditer(text) if m.group(1) is not None and m.group(1)[0] != "/")
 
 
 def source_set(value: str) -> List[str]:

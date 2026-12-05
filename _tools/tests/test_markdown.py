@@ -591,6 +591,35 @@ class TagsInOnePass(unittest.TestCase):
         out = render('<div><!-- <a href="old/"> --><a href="new/">n</a><!-- x > y --><img src="a.png" alt="a"></div>')
         self.assertEqual((out.links, out.images), ([("new/", 1)], [("a.png", 1)]))
 
+    def test_a_comment_ends_where_a_browser_ends_it(self):
+        """A browser ends a comment at --> or --!>, and <!--> and <!---> are whole (empty) comments."""
+        for opener, closer in (("<!-- a ", "--!>"), ("<!-- a ", "--->"), ("<!--", ">"), ("<!--", "->"),
+                               ("<!-- a ", "--!-->")):
+            text = f'<div>{opener}{closer}<img src="w.png" alt="w"><!-- b --></div>'
+            with self.subTest(text=text):
+                self.assertEqual(render(text).images, [("w.png", 1)])
+        for text in ('<!-- note to self --!>\n<p><a href="javascript:alert(document.domain)">click</a></p>\n'
+                     '<!-- end -->',
+                     '<div><!-- a --!><a href="vbscript:x">two</a><!-- b --></div>',
+                     '<div><!-- a --!><h4>Skipped a level</h4><!-- b --></div>',
+                     '<div><!-- a --!><img src="gone.png"><!-- b --></div>',
+                     '<div><!-- a --!><h1>A second title</h1><!-- b --></div>'):
+            with self.subTest(text=text), self.assertRaises(MarkdownError):
+                render(text)
+
+    def test_a_comment_opener_inside_a_bogus_comment_or_end_tag_opens_nothing(self):
+        """<? …>, <! …>, <!DOCTYPE …> and </ followed by no letter end at the first >, and an end tag at the first
+        > outside a quoted value, so a "<!--" inside one hides nothing from the checks."""
+        for skipped in ("<? <!-- ?>", "<! <!-- >", "<!- <!-- >", "<!DOCTYPE <!-- >", "</ <!-- >", "</1 <!-- >",
+                        '</span title="<!-- > -->">', "</span <!-- >"):
+            text = f'<div>{skipped}<img src="w.png" alt="w"><!-- --></div>'
+            with self.subTest(text=text):
+                self.assertEqual(render(text).images, [("w.png", 1)])
+        with self.assertRaises(MarkdownError):
+            render('<div><? <!-- ?><a href="javascript:alert(1)">one</a><!-- --></div>')
+        self.assertEqual(render('<div><span title="a">x</span></div>\n\n<p>y</p>').html,
+                         '<div><span title="a">x</span></div>\n<p>y</p>')
+
 
 if __name__ == "__main__":
     unittest.main()
