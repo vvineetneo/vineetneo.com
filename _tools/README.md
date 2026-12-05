@@ -14,7 +14,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 1. Write `_blog/<slug>.md`. The file name is the address: `_blog/mint-clove.md` becomes
    `vineetneo.com/blog/mint-clove/`. Use lowercase letters, digits and hyphens, and `.md` in lower case. Save it
    as UTF-8 (any code editor does; in TextEdit, Format > Make Plain Text first). Only posts, their folders and
-   `README.md` go in `_blog/`: anything else there stops the build, and names starting with `.` are skipped.
+   `README.md` go in `_blog/`: anything else there stops the build. Names starting with `.`, `#` or `~`, or ending
+   in `~`, are skipped: editors leave those (Emacs's `#x.md#` and `x.md~`).
    Start it with front matter:
 
    ```

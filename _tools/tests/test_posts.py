@@ -221,6 +221,17 @@ class SourceFiles(Base):
                 self.assertIn(".md", found)
                 path.unlink()
 
+    def test_editor_leftovers_are_not_posts(self):
+        self.write("x.md", GOOD)
+        for name in ("x.md~", "#x.md#", "~$x.md", "#notes#"):  # Emacs's backup and auto-save, Office's lock
+            self.write(name, GOOD)
+        self.assertEqual([p.slug for p in load_posts(self.root)], ["x"])
+
+    def test_a_merge_tools_leftover_is_refused(self):
+        self.write("x.md", GOOD)
+        self.write("x.md.orig", GOOD)  # git mergetool's backup: git add _blog/ would commit it
+        self.assertIn("_blog/x.md.orig: only posts go here", self.load_problems())
+
     def test_clutter_and_the_readme_are_left_alone(self):
         self.write("x.md", GOOD)
         self.write("README.md", "# How to write a post")

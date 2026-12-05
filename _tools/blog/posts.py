@@ -224,8 +224,10 @@ def load_posts(root: Path, drafts: bool = False) -> List[Post]:
     stems = set()
     for path in sorted(source.iterdir()):
         name = path.name
-        if name.startswith(".") or name in IGNORED_FILES:
-            continue  # Finder's ._x.md, Emacs's .#x.md lock, .DS_Store: never posts
+        if name[:1] in ".#~" or name.endswith("~") or name in IGNORED_FILES:
+            # What editors and the Mac leave beside a file, never a post: Finder's ._x.md, Emacs's .#x.md lock,
+            # #x.md# auto-save and x.md~ backup, Office's ~$x, .DS_Store. GitHub Pages never publishes them either.
+            continue
         is_dir = path.is_dir() and not path.is_symlink()
         if not is_dir and path.suffix.lower() == ".md":
             stems.add(path.stem)
