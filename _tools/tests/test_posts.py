@@ -240,7 +240,7 @@ class SourceFiles(Base):
         self.assertEqual([p.slug for p in load_posts(self.root)], ["x"])
 
     def test_clutter_is_what_finder_and_windows_leave(self):
-        for name in (".DS_Store", "Thumbs.db", "desktop.ini", "._index.html", "._.DS_Store", "._newer"):
+        for name in (".DS_Store", "Thumbs.db", "desktop.ini", "Icon\r", "._index.html", "._.DS_Store", "._newer"):
             self.assertTrue(clutter(name), name)
         for name in ("index.html", ".gitignore", "_x.md", "#x.md#", "x.md~", "~$x.md", ".#x.md"):
             self.assertFalse(clutter(name), name)

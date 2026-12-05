@@ -17,7 +17,7 @@ SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 KEYS = ("title", "date", "description", "seo_title", "updated", "image", "draft")
 REQUIRED = ("title", "date", "description")
-IGNORED_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
+IGNORED_FILES = {".DS_Store", "Thumbs.db", "desktop.ini", "Icon\r"}  # Icon<CR>: Finder's custom folder icon
 LINKED = ("a symbolic link; git commits the link, not the file, so the live site would not have it: "
           "put the file itself here")
 # Characters XML 1.0 forbids (the feed would break for every reader), often pasted from Word or PowerPoint.

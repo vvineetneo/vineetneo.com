@@ -1187,6 +1187,28 @@ class LocalFiles(Site):
         (self.root / "_blog" / ".obsidian").mkdir()
         build(self.root)
 
+    def test_finder_and_windows_files_the_build_leaves_are_git_ignored(self):
+        """The build leaves Finder's and Windows's files in blog/ and skips them in a post's folder, so git must
+        leave them out too: .DS_Store, Thumbs.db, desktop.ini, and Finder's Icon<CR> (a folder's custom icon)."""
+        self.git("init", "-q")
+        shutil.copyfile(self.REPOSITORY / ".gitignore", self.root / ".gitignore")
+        self.write("x-post", post())
+        self.assertEqual(self.run_cli()[0], 0)
+        names = (".DS_Store", "Thumbs.db", "desktop.ini", "Icon\r")
+        for folder in ("blog", "blog/x-post", "_blog", "_blog/x-post"):
+            (self.root / folder).mkdir(exist_ok=True)
+            for name in names:
+                (self.root / folder / name).write_bytes(b"x")
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.run_cli("--check")[0], 0)
+        self.assertTrue((self.root / "blog" / "x-post" / "Icon\r").exists())
+        added = self.git("add", "--dry-run", "--", "blog/", "_blog/")
+        self.assertEqual([name for name in names if name in added], [])
+        self.assertIn("add 'blog/x-post/index.html'", added)
+        (self.root / "Icons").write_bytes(b"x")
+        self.assertIn("Icons", self.git("add", "--dry-run", "--", "Icons"))
+
     def test_nothing_the_repository_tracks_is_ignored(self):
         ignored = subprocess.run(["git", "ls-files", "-ci", "--exclude-standard"], cwd=self.REPOSITORY,
                                  capture_output=True, text=True, check=True).stdout

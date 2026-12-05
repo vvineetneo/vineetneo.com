@@ -111,8 +111,9 @@ Anything else is shown as typed.
 
 The build writes `404.html`, `sitemap.xml` and `robots.txt`, removes `blog/` and leaves the homepage as it is: the
 nav (`home`, `blog`) appears on every page, the homepage and the 404 page included, with the first published post.
-The build owns `blog/` entirely: anything put there by hand is removed, except what the Mac leaves there itself
-(`.DS_Store`, and on an exFAT drive a `._` file beside each file), which git ignores. A symbolic link there, or
+The build owns `blog/` entirely: anything put there by hand is removed, except what the Mac and Windows leave there
+themselves (`.DS_Store`, Finder's `Icon` file for a custom folder icon, on an exFAT drive a `._` file beside each
+file, and Windows's `Thumbs.db` and `desktop.ini`), which git ignores. A symbolic link there, or
 where it writes a file such as `sitemap.xml`, is removed too and replaced by the file: the build never writes
 through a link. The same goes for `_tools/out/` and the teasers in it; what a link points at is left alone.
 
