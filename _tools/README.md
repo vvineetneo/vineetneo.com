@@ -98,6 +98,9 @@ The build owns `blog/` entirely: anything put there by hand is removed.
   the homepage's share picture and every blog page's, unless a post sets `image`. Its address and its alt text are
   `DEFAULT_IMAGE` and `DEFAULT_IMAGE_ALT` in `_tools/blog/config.py`; the homepage's head repeats both by hand, and
   a test checks they agree and that the card's line is still on the homepage. Change the line, change the alt text.
+  The card is saved with 256 colours, about 104 KB: WhatsApp is widely reported to drop a link preview's picture
+  over roughly 300 KB (not documented, seen in practice). The script won't write a card of 300,000 bytes or more,
+  and a test fails if the committed one is that large.
 - **The homepage's head** is written by hand, outside the build's two nav regions: the canonical address, Open
   Graph and Twitter tags, the three icon links, and the structured data (a WebSite named "Vineet Maliakal", and a
   ProfilePage whose Person says only what the page says: the name, the address, the photo, the X, LinkedIn,

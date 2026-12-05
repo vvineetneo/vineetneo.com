@@ -4,7 +4,11 @@
 Writes img/og-default.png (config.DEFAULT_IMAGE), 1200 x 630: the homepage at share-card size. White, the name
 in Verdana bold, the pink rule under it, one line from the homepage, and the shed photo with its thin black frame.
 It is the homepage's share image and every blog page's, unless a post sets its own. Change it here, never in the
-file it writes, and run the script again."""
+file it writes, and run the script again.
+
+The card is saved with 256 colours (about 104 KB; the full-colour PNG was 296 KB). WhatsApp is widely reported to
+drop a link preview's picture over roughly 300 KB, so the script refuses to write a card of MAX_BYTES or more, and a
+test checks the committed file."""
 
 from __future__ import annotations
 
@@ -38,6 +42,8 @@ CONTENT_GAP = 46   # from the rule to the line and the photo
 PHOTO = "img/garage-board.jpg"
 PHOTO_FRAME = 3
 COLUMN_GAP = 48
+COLOURS = 256      # k-means refined: the shed photo keeps its greens, the white, ink and pink stay exact
+MAX_BYTES = 300_000
 
 
 def _wrap(draw, text: str, font, width: int) -> list:
@@ -89,7 +95,12 @@ def main(root: Path = ROOT) -> int:
             print(f"Verdana is missing: {font}. This script draws with the Mac's own copy.", file=sys.stderr)
             return 1
     buffer = io.BytesIO()
-    draw(root).save(buffer, "PNG", optimize=True)
+    draw(root).quantize(COLOURS, kmeans=4).save(buffer, "PNG", optimize=True)
+    if len(buffer.getvalue()) >= MAX_BYTES:
+        print(f"The card is {len(buffer.getvalue()):,} bytes; it must stay under {MAX_BYTES:,}, or WhatsApp may "
+              "drop it from link previews. Nothing was written: simplify the card or pick a smaller photo.",
+              file=sys.stderr)
+        return 1
     target = Path(root) / config.DEFAULT_IMAGE.lstrip("/")
     target.write_bytes(buffer.getvalue())
     print(f"wrote {target.relative_to(root)} ({len(buffer.getvalue()):,} bytes)")

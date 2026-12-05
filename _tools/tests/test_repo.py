@@ -150,6 +150,13 @@ class Homepage(unittest.TestCase):
         self.assertEqual(self.page.meta("twitter:card"), "summary_large_image")
         self.assertEqual(self.page.meta("twitter:creator"), "@vineetneo")
 
+    def test_share_card_is_small_enough_for_whatsapp(self):
+        """WhatsApp is widely reported to drop a link preview's picture over roughly 300 KB."""
+        self.assertEqual(make_share_image.MAX_BYTES, 300_000)
+        size = (ROOT / config.DEFAULT_IMAGE.lstrip("/")).stat().st_size
+        self.assertLess(size, make_share_image.MAX_BYTES,
+                        "the share card is too large: run /usr/bin/python3 _tools/make_share_image.py")
+
     def test_share_card_line_is_the_homepage_s_own(self):
         self.assertIn(make_share_image.LINE, self.words)
         self.assertIn(make_share_image.LINE, config.DEFAULT_IMAGE_ALT)

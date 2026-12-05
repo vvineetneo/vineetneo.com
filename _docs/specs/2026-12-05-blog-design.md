@@ -113,7 +113,8 @@ On the homepage and every page the build writes.
 - **The share card**, `img/og-default.png`, 1200 x 630, drawn by `_tools/make_share_image.py` (Pillow and the Mac's
   Verdana): white, "Vineet Maliakal" in Verdana bold, the pink rule, the homepage's line "I've been flying drones
   since I was seven." and the shed photo (`img/garage-board.jpg`) in a thin black frame. It is `DEFAULT_IMAGE`, with
-  `DEFAULT_IMAGE_ALT`, in `_tools/blog/config.py`.
+  `DEFAULT_IMAGE_ALT`, in `_tools/blog/config.py`. It is saved with 256 colours and stays under 300,000 bytes, the
+  size over which WhatsApp is widely reported to drop a link preview's picture; a test checks the committed file.
 - **The homepage's head**, by hand, outside the marked regions: a canonical `https://vineetneo.com/`; Open Graph
   (`website`, site name, title, the meta description, URL, the share card with its width, height and alt);
   Twitter `summary_large_image` with `twitter:creator` `@vineetneo`; and one JSON-LD `@graph` holding a WebSite
@@ -150,9 +151,9 @@ committed one apart from the empty nav regions, no `blog/`) and for fixture post
 validity as XML, sitemap entries, head tags and their lengths, JSON-LD parses, nav current-page state, the teaser
 cut); `--check` on fresh and stale output. The 404 page (noindex, absolute paths only, the nav only with posts, not
 in the sitemap); the icon links on every built page; and, on the real repository, the homepage's head (its JSON-LD
-parses, each Person fact is on the page, the canonical, the share card's file, size and alt, the icon files, and
-`favicon.svg` matching its script). Then a browser look at 1280, 1024, 768, 375 and 360px with a fixture post
-built into a temporary copy, never committed.
+parses, each Person fact is on the page, the canonical, the share card's file, size, weight (under 300,000 bytes)
+and alt, the icon files, and `favicon.svg` matching its script). Then a browser look at 1280, 1024, 768, 375 and
+360px with a fixture post built into a temporary copy, never committed.
 
 ## Publishing a post (for the README)
 
