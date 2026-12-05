@@ -224,9 +224,18 @@ def case_clashes(paths: Iterable[str]) -> List[List[str]]:
 
 
 def owned_files(root: Path) -> Set[str]:
-    """Files on disk the build owns and may remove: everything under blog/."""
+    """Files on disk the build owns and may remove: everything under blog/, and every symbolic link there (a link
+    is listed, never followed, so the build removes it rather than writing through it)."""
     folder = Path(root) / config.OUTPUT_DIR
+    if folder.is_symlink():
+        return {config.OUTPUT_DIR}
     if not folder.is_dir():
         return set()
-    return {nfc(p.relative_to(root).as_posix()) for p in folder.rglob("*")
-            if p.is_file() and p.name not in IGNORED_FILES}
+    found = set()
+    for here, dirs, names in os.walk(folder):  # never enters a linked folder
+        base = Path(here)
+        for name in dirs + names:
+            path = base / name
+            if path.is_symlink() or (name in names and name not in IGNORED_FILES and path.is_file()):
+                found.add(nfc(path.relative_to(root).as_posix()))
+    return found

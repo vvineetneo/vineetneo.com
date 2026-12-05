@@ -597,12 +597,94 @@ class OutputNames(Site):
 
 
 class SymbolicLinks(Site):
-    """git commits a link, not the file it points at, so the build refuses a linked source."""
+    """git commits a link, not the file it points at, so the build never follows one: it refuses a linked source
+    and removes a link where it writes."""
 
     def outside(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         return Path(folder.name)
+
+    def built(self):
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        return self.root / "blog"
+
+    def test_an_output_that_is_a_link_is_replaced_never_written_through(self):
+        notes = self.outside() / "notes.txt"
+        notes.write_text("my own notes")
+        feed = self.built() / "feed.xml"
+        feed.unlink()
+        feed.symlink_to(notes)
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("would remove the link blog/feed.xml", err)
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertEqual(notes.read_text(), "my own notes")
+        self.assertFalse(feed.is_symlink())
+        self.assertIn(b"<rss", feed.read_bytes())
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_a_link_to_a_copy_of_the_right_bytes_still_fails_the_check(self):
+        feed = self.built() / "feed.xml"
+        copy = self.outside() / "feed.xml"
+        copy.write_bytes(feed.read_bytes())
+        feed.unlink()
+        feed.symlink_to(copy)
+        self.assertEqual(self.run_cli("--check")[0], 1)
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertFalse(feed.is_symlink())
+
+    def test_a_linked_folder_in_blog_is_removed_and_what_it_points_at_kept(self):
+        outside = self.outside()
+        (outside / ".DS_Store").write_bytes(b"x")
+        blog = self.built()
+        (blog / "extra").symlink_to(outside)
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("would remove the link blog/extra", err)
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertFalse(os.path.lexists(blog / "extra"))
+        self.assertTrue((outside / ".DS_Store").exists())
+
+    def test_a_linked_post_folder_is_written_as_a_folder(self):
+        outside = self.outside()
+        blog = self.built()
+        shutil.rmtree(blog / "older")
+        (blog / "older").symlink_to(outside)
+        self.assertEqual(self.run_cli("--check")[0], 1)
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertFalse((blog / "older").is_symlink())
+        self.assertTrue((blog / "older" / "index.html").is_file())
+        self.assertEqual(list(outside.iterdir()), [])
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_blog_itself_a_link(self):
+        outside = self.outside()
+        blog = self.built()
+        shutil.copytree(blog, outside / "blog")
+        shutil.rmtree(blog)
+        blog.symlink_to(outside / "blog")
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("would remove the link blog\n", err)
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertFalse(blog.is_symlink())
+        self.assertTrue((blog / "index.html").is_file())
+        self.assertTrue((outside / "blog" / "index.html").is_file())
+
+    def test_a_built_file_at_the_root_that_is_a_link(self):
+        notes = self.outside() / "notes.txt"
+        notes.write_text("my own notes")
+        self.built()
+        sitemap = self.root / "sitemap.xml"
+        sitemap.unlink()
+        sitemap.symlink_to(notes)
+        self.assertEqual(self.run_cli("--check")[0], 1)
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertEqual(notes.read_text(), "my own notes")
+        self.assertFalse(sitemap.is_symlink())
 
     def test_a_site_picture_that_is_a_link_is_refused(self):
         outside = self.outside()

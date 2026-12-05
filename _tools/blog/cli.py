@@ -3,29 +3,38 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import Collection, Dict, List, Optional
 
 from . import config
 from .posts import IGNORED_FILES, BuildError
-from .site import build, exact_file, owned_files
+from .site import build, exact_file, first_link, owned_files
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def _remove_empty_dirs(folder: Path) -> None:
-    """Remove folders under (and including) folder that hold nothing, or only Finder and Windows clutter."""
-    if not folder.is_dir():
+    """Remove folders under (and including) folder that hold nothing, or only Finder and Windows clutter. A linked
+    folder is never entered."""
+    if folder.is_symlink() or not folder.is_dir():
         return
-    for path in sorted([*folder.rglob("*"), folder], key=lambda p: len(p.parts), reverse=True):
-        if not path.is_dir():
-            continue
+    for here, _, _ in os.walk(folder, topdown=False):
+        path = Path(here)
         children = list(path.iterdir())
-        if all(child.is_file() and child.name in IGNORED_FILES for child in children):
+        if all(child.name in IGNORED_FILES and child.is_file() and not child.is_symlink() for child in children):
             for child in children:
                 child.unlink()
             path.rmdir()
+
+
+def _changed(root: Path, files: Dict[str, bytes], links: Collection[str]) -> List[str]:
+    """The built files whose copy on disk is missing, differs, or sits at or under a symbolic link."""
+    def linked(path: str) -> bool:
+        return any(path == link or path.startswith(link + "/") for link in links)
+    return sorted(path for path, data in files.items()
+                  if linked(path) or not exact_file(root, path) or (root / path).read_bytes() != data)
 
 
 def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None, err=None) -> int:
@@ -45,9 +54,11 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
             print("  " + problem, file=err)
         return 1
 
-    stale = sorted(owned_files(root) - set(result.files))
-    changed = sorted(path for path, data in result.files.items()
-                     if not exact_file(root, path) or (root / path).read_bytes() != data)
+    owned = owned_files(root)
+    # A link where the build writes is removed, never written through: git would commit the link, not the file.
+    links = {link for link in (first_link(root, path) for path in owned | set(result.files)) if link}
+    stale = sorted((owned - set(result.files)) | links)
+    changed = _changed(root, result.files, links)
 
     if args.check:
         if changed or stale:
@@ -55,7 +66,7 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
             for path in changed:
                 print("  would write " + path, file=err)
             for path in stale:
-                print("  would remove " + path, file=err)
+                print(("  would remove the link " if path in links else "  would remove ") + path, file=err)
             return 1
         print(f"Up to date ({len(result.posts)} posts).", file=out)
         return 0
@@ -65,8 +76,7 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
     for path in stale:
         (root / path).unlink()
     _remove_empty_dirs(root / config.OUTPUT_DIR)
-    changed = sorted(path for path, data in result.files.items()
-                     if not exact_file(root, path) or (root / path).read_bytes() != data)
+    changed = _changed(root, result.files, ())
     for path in changed:
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)
