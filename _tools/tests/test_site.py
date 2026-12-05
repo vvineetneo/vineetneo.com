@@ -1175,5 +1175,19 @@ class PageLandmarks(Site):
                     self.assertNotIn("<footer>", body)
 
 
+class CodeBlockFocus(Site):
+    def test_a_focused_code_block_has_the_dotted_ring(self):
+        """A code block takes keyboard focus (tabindex, so a keyboard can scroll it sideways). Its ring is the site's
+        dotted one, as on a linked picture, 2px out from the block's own border, never the browser's blue."""
+        ring = ".post pre:focus-visible{outline:1px dotted #111;outline-offset:2px}"
+        css = (Path(__file__).resolve().parents[1] / "templates" / "page.css").read_text(encoding="utf-8")
+        self.assertIn(ring, css.splitlines())
+        self.assertLess(css.index(".post pre{"), css.index(ring))
+        self.write("code", post(body="```\nprint(1)\n```"))
+        page = build(self.root).files["blog/code/index.html"].decode()
+        self.assertIn('<pre tabindex="0"><code>print(1)</code></pre>', page)
+        self.assertIn(ring, page)
+
+
 if __name__ == "__main__":
     unittest.main()
