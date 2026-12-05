@@ -31,7 +31,9 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 
    Optional keys: `seo_title` (a shorter title for the browser tab and Google, when the title plus
    " · Vineet Maliakal" passes 60 characters), `updated` (a later date, when you change a post), `image`
-   (the share card's picture; by default the site's own card, `img/og-default.png`) and `draft: true`.
+   (the share card's picture; by default the site's own card, `img/og-default.png`; under 300 KB, since WhatsApp
+   drops a larger one, so save a phone photo about 1200 pixels wide: the build stops on a larger file) and
+   `draft: true`.
 
 2. Pictures go in `_blog/<slug>/` (`_blog/mint-clove/jars.jpg`, written `![Four jars of beads](jars.jpg)`), as
    JPEG, PNG, GIF, WebP or SVG. The build stops on an iPhone's HEIC or a TIFF, which only Safari shows, and on a

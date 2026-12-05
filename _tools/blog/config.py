@@ -12,6 +12,8 @@ SAME_AS = [
 ]
 # The share card, drawn by _tools/make_share_image.py; the homepage's head names it and its alt text by hand.
 DEFAULT_IMAGE = "/img/og-default.png"
+# WhatsApp is widely reported to drop a link preview's picture over roughly 300 KB (make_share_image.py's MAX_BYTES).
+MAX_SHARE_IMAGE_BYTES = 300_000
 DEFAULT_IMAGE_ALT = ("Vineet Maliakal: “I've been flying drones since I was seven.” "
                      "Beside it, a photo of the AMOS tin shed in the early days.")
 TIME_ZONE = "+05:30"

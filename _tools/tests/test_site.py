@@ -20,7 +20,7 @@ from blog.cli import main  # noqa: E402
 from blog.pages import ICON_LINKS  # noqa: E402
 from blog.posts import BuildError  # noqa: E402
 from blog.site import build, case_clashes  # noqa: E402
-from test_images import jpeg_with_gps, png  # noqa: E402
+from test_images import jpeg, jpeg_with_gps, png  # noqa: E402
 
 try:
     import xml.parsers.expat  # noqa: F401
@@ -317,6 +317,20 @@ class Links(Site):
         page = build(self.root).files["blog/a/index.html"].decode()
         self.assertIn('content="https://vineetneo.com/blog/a/cover.png"', page)
         self.assertIn('<meta property="og:image:height" content="630">', page)
+
+    def test_a_share_image_too_large_for_whatsapp_stops_the_build(self):
+        self.write("a", post(extra="image: IMG_4520.JPG\n"))
+        self.asset("a", "IMG_4520.JPG", jpeg(4032, 3024) + b"\x00" * (300_000 - len(jpeg(4032, 3024))))
+        self.assertEqual(self.problems(), "a.md: image: IMG_4520.JPG is 300,000 bytes; WhatsApp drops a link "
+                                          "preview's picture over about 300 KB: save it smaller, about 1200 pixels "
+                                          "wide (in Preview, Tools > Adjust Size, then File > Export, Format JPEG)")
+        self.asset("a", "IMG_4520.JPG", jpeg(1200, 900) + b"\x00" * (299_999 - len(jpeg(1200, 900))))
+        self.assertIn("blog/a/IMG_4520.JPG", build(self.root).files)
+
+    def test_a_share_image_only_safari_shows_stops_the_build(self):
+        self.write("a", post(extra="image: IMG_4514.HEIC\n"))
+        self.asset("a", "IMG_4514.HEIC", PictureFormats.HEIC)
+        self.assertIn("a.md: image: IMG_4514.HEIC is an HEIC file, which only Safari shows", self.problems())
 
     def test_missing_share_image(self):
         self.write("a", post(extra="image: cover.png\n"))

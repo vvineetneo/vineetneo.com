@@ -245,6 +245,18 @@ def build(root: Path, drafts: bool = False) -> Outputs:
                     "browsers show it broken; open it in Preview, File > Export, Format JPEG")
         return None
 
+    def too_large(post: Post) -> Optional[str]:
+        """Why a post's share picture is too large for a link preview, or None."""
+        share = _local_file(post, root, post.image)
+        try:
+            size = share.stat().st_size if share else 0
+        except OSError:
+            return None
+        if size < config.MAX_SHARE_IMAGE_BYTES:
+            return None
+        return (f"is {size:,} bytes; WhatsApp drops a link preview's picture over about 300 KB: save it smaller, "
+                f"about 1200 pixels wide (in Preview, Tools > Adjust Size, then File > Export, Format JPEG)")
+
     for post in posts:
         name = post.source.name
         refs: List[Tuple[str, int, str]] = [(u, n, "link") for u, n in post.rendered.links]
@@ -256,7 +268,7 @@ def build(root: Path, drafts: bool = False) -> Outputs:
             if problem:
                 problems.append(f"{name}: line {post.body_line + line - 1}: the {kind} {url} {problem}")
         if post.image:
-            problem = wrong(post, post.image)
+            problem = wrong(post, post.image) or unshown(post.image, False) or too_large(post)
             if problem:
                 problems.append(f"{name}: image: {post.image} {problem}")
 
