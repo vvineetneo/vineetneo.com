@@ -119,7 +119,7 @@ class Blocks(unittest.TestCase):
 
     def test_fenced_code_is_escaped(self):
         self.assertEqual(html("```python\nif a < b:\n    print('**x**')\n```"),
-                         "<pre><code class=\"language-python\">if a &lt; b:\n    print('**x**')</code></pre>")
+                         "<pre tabindex=\"0\"><code class=\"language-python\">if a &lt; b:\n    print('**x**')</code></pre>")
 
     def test_unclosed_fence_is_refused(self):
         with self.assertRaises(MarkdownError):
@@ -185,8 +185,8 @@ class ReviewFixes(unittest.TestCase):
 
     def test_fence_with_any_info_string(self):
         self.assertEqual(html("```c#\nvar a = 1;\n```\n\nProse.\n\n```js title=app.js\nlet b;\n```"),
-                         '<pre><code class="language-c#">var a = 1;</code></pre>\n<p>Prose.</p>\n'
-                         '<pre><code class="language-js">let b;</code></pre>')
+                         '<pre tabindex="0"><code class="language-c#">var a = 1;</code></pre>\n<p>Prose.</p>\n'
+                         '<pre tabindex="0"><code class="language-js">let b;</code></pre>')
 
     def test_backtick_fence_info_cannot_hold_backticks(self):
         self.assertEqual(html("```a`b```"), "<p><code>a`b</code></p>")
@@ -382,6 +382,11 @@ class Accessibility(unittest.TestCase):
         self.assertIn("use ### here", caught.exception.message)
         with self.assertRaises(MarkdownError):
             render("## Two\n\n> #### Quoted four")
+
+    def test_a_code_block_takes_keyboard_focus(self):
+        """A wide block scrolls sideways; Safari lets a keyboard reach it only when it can take focus."""
+        self.assertEqual(html("```\nx\n```"), '<pre tabindex="0"><code>x</code></pre>')
+        self.assertEqual(html("> ~~~\n> y\n> ~~~"), '<blockquote>\n<pre tabindex="0"><code>y</code></pre>\n</blockquote>')
 
     def test_headings_may_step_back_up_any_number_of_levels(self):
         self.assertEqual(html("## A\n### B\n#### C\n## D\n### E"),

@@ -270,7 +270,9 @@ class _Renderer:
                     close = marker if len(marker) <= 5 else f"a line of {len(marker)} {marker[0]} characters"
                     raise MarkdownError(number, f"this code block never closes: add {close} on a line of its own")
                 cls = f' class="language-{attr(lang)}"' if lang else ""
-                out.append(f"<pre><code{cls}>" + escape("\n".join(body)) + "</code></pre>")
+                # tabindex: a wide block scrolls sideways, and Safari lets a keyboard scroll it only when it can
+                # take focus (Chrome and Firefox make such a block focusable by themselves).
+                out.append(f'<pre tabindex="0"><code{cls}>' + escape("\n".join(body)) + "</code></pre>")
                 i += 1
                 continue
 
