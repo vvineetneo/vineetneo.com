@@ -570,6 +570,17 @@ class FileNames(Site):
         code, text, _ = self.run_cli()
         self.assertIn("0 files written, 0 removed", text)
 
+    def test_a_post_saved_as_md_in_capitals_is_not_unpublished(self):
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        (self.root / "_blog" / "older.md").rename(self.root / "_blog" / "older.MD")
+        for args in ((), ("--check",)):
+            code, _, err = self.run_cli(*args)
+            self.assertEqual(code, 1)
+            self.assertIn("_blog/older.MD: name it older.md", err)
+        self.assertTrue((self.root / "blog" / "older" / "index.html").is_file())
+        self.assertIn(b"/blog/older/", (self.root / "sitemap.xml").read_bytes())
+
 
 class OutputNames(Site):
     """Two outputs whose names differ only in case are one file on a Mac and two on the live site."""
