@@ -591,6 +591,22 @@ class TagsInOnePass(unittest.TestCase):
         out = render('<div><!-- <a href="old/"> --><a href="new/">n</a><!-- x > y --><img src="a.png" alt="a"></div>')
         self.assertEqual((out.links, out.images), ([("new/", 1)], [("a.png", 1)]))
 
+    def test_a_comment_opener_inside_a_quoted_value_does_not_hold_the_block_open(self):
+        for tag in ('<figure><img src="/img/og-default.png" alt="An arrow, <!-- in HTML"><figcaption>Card</figcaption>'
+                    '</figure>', '<div title="How to write <!-- in HTML">A note.</div>'):
+            for after in ("\n\n<!-- todo: check -->", ""):
+                with self.subTest(tag=tag, after=after):
+                    out = render(tag + "\n\n## Notes\n\nSome **bold** text, and a [link](/nowhere/)." + after)
+                    self.assertIn('<h2 id="notes">Notes</h2>', out.html)
+                    self.assertIn("<strong>bold</strong>", out.html)
+                    self.assertEqual(out.links, [("/nowhere/", 5)])
+
+    def test_a_block_that_opens_with_a_comment_ends_where_the_browser_closes_it(self):
+        self.assertEqual(html("<!-- note --!>\n## Results\n\nText."),
+                         '<!-- note --!>\n<h2 id="results">Results</h2>\n<p>Text.</p>')
+        self.assertEqual(html("<!--\nold --!>\nNew **text**."), "<!--\nold --!>\n<p>New <strong>text</strong>.</p>")
+        self.assertEqual(html("<!-- a --> <img src=x.png alt=-->\nb **c**"), "<!-- a --> <img src=x.png alt=-->\nb **c**")
+
     def test_a_comment_ends_where_a_browser_ends_it(self):
         """A browser ends a comment at --> or --!>, and <!--> and <!---> are whole (empty) comments."""
         for opener, closer in (("<!-- a ", "--!>"), ("<!-- a ", "--->"), ("<!--", ">"), ("<!--", "->"),

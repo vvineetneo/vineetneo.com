@@ -43,6 +43,7 @@ INDENTED = re.compile(r"^(\s{2,}|\t)")
 # however broken the tags are. Text, code shown as text included, has no "<" followed by a letter, so it is never
 # read as a tag.
 COMMENT = re.compile(r"<!--(?:-?>|.*?(?:--!?>|(?P<open>\Z)))", re.S)
+COMMENT_END = re.compile(r"--!?>")  # inside a comment, the first of these closes it
 BOGUS = re.compile(r"<(?:!(?!--)|\?|/(?![A-Za-z]))[^>]*(?:>|\Z)")
 ATTR = re.compile(r"""([^\s/>][^\s/>=]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*)))?""", re.A)
 # Group 1 is the tag's name, an end tag's with its "/".
@@ -307,15 +308,19 @@ class _Renderer:
                 break
             raw.append(lines[i][1])
             i += 1
-            joined = "\n".join(raw)
-            if joined.rfind("<!--") > joined.rfind("-->"):
-                while i < len(lines) and "-->" not in lines[i][1]:
+            # The block's last comment or tag, read by the scanner, so a "<!--" in a quoted value opens nothing.
+            joined, last = "\n".join(raw), None
+            if "<!--" in joined:
+                for last in MARKUP.finditer(joined):
+                    pass
+            if last is not None and last.group("open") is not None:
+                while i < len(lines) and not COMMENT_END.search(lines[i][1]):
                     raw.append(lines[i][1])
                     i += 1
                 if i >= len(lines):
                     raise MarkdownError(number, "this comment never closes: add --> after it")
                 continue
-            if comment and raw[-1].rstrip().endswith("-->"):
+            if comment and last.group(0).startswith("<!--") and last.end() == len(joined.rstrip()):
                 break
         block = "\n".join(raw)
         self.raw_tags(block, number)
