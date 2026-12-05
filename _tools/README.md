@@ -110,3 +110,18 @@ The build owns `blog/` entirely: anything put there by hand is removed.
   posts, "Not found." and a link to the homepage. GitHub Pages serves it for any address with nothing behind it, at
   any depth, so every link and file in it is an absolute path (`/`, `/favicon.svg`). It is marked noindex and is not
   in the sitemap.
+
+## The homepage's pictures
+
+`index.html` and its pictures in `img/` are hand-made, not built. A picture that only ever shows small (the second
+grid row) is saved at 384 pixels wide: more than twice its 168px cell (336), and enough for 3x phones up to 430px wide,
+whose 127px cell needs 382 pixels. One that opens big when clicked keeps its full size, since the enlarged view shows
+every pixel.
+
+The large photos and the tweets also have a `.webp` copy beside them, served through `<picture>` with the JPEG or PNG
+as the fallback. The photos' copies are made with `cwebp -q 82 -m 6 -sharp_yuv -metadata none` (`brew install webp`;
+it is only for this, the build needs nothing installed), at the lowest quality that looks the same as the JPEG: 82 for
+most, 84 for the concert, 88 for the grainy airframe. A photo whose copy would save little (`me-now.jpg`) has none.
+The tweets' copies are lossless (`cwebp -lossless -z 9 -metadata none`), the same pixels as the PNG. Replace a picture
+and its copy together: `_tools/tests/test_homepage.py` fails when a copy's pixel size differs from its fallback's, or
+when it is no lighter.
