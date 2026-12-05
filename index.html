@@ -64,7 +64,7 @@ html.lock .blade{animation-duration:.06s}
 We recently pivoted: <a href="https://amosaerospace.com/insights/amos-designs-now-fly-under-other-brands" target="_blank" rel="noopener">our designs now fly under other brands</a>.</p>
 
 <div class="photo">
-<img src="img/garage-board.jpg" width="520" height="390" fetchpriority="high" alt="The AMOS tin shed in the early days: a workbench, shelves of parts, and the company's board on the wall">
+<picture><source srcset="img/garage-board.webp" type="image/webp"><img src="img/garage-board.jpg" width="520" height="390" fetchpriority="high" alt="The AMOS tin shed in the early days: a workbench, shelves of parts, and the company's board on the wall"></picture>
 </div>
 
 <p>
@@ -73,9 +73,9 @@ We delivered 1,500 drones on a single order, in 43 days.<br>
 At Coldplay's Ahmedabad shows, we built and flew the filming drones.
 </p>
 <div class="grid">
-<figure><a class="zoom" href="img/amos-production.jpg"><img src="img/amos-production.jpg" width="1200" height="640" alt="Rows of stacked AMOS drone airframes on a factory floor"></a><figcaption>production</figcaption></figure>
-<figure><a class="zoom" href="img/coldplay-ahmedabad.jpg"><img src="img/coldplay-ahmedabad.jpg" width="824" height="460" alt="Our drone's view over the crowd and stage at Coldplay's Ahmedabad show"></a><figcaption>Coldplay, Ahmedabad</figcaption></figure>
-<figure><a class="zoom" href="img/airframe.jpg"><img src="img/airframe.jpg" width="1004" height="552" alt="A dark flying-wing airframe on a stand in our workshop"></a><figcaption>in the workshop</figcaption></figure>
+<figure><a class="zoom" href="img/amos-production.jpg"><picture><source srcset="img/amos-production.webp" type="image/webp"><img src="img/amos-production.jpg" width="1200" height="640" alt="Rows of stacked AMOS drone airframes on a factory floor"></picture></a><figcaption>production</figcaption></figure>
+<figure><a class="zoom" href="img/coldplay-ahmedabad.jpg"><picture><source srcset="img/coldplay-ahmedabad.webp" type="image/webp"><img src="img/coldplay-ahmedabad.jpg" width="824" height="460" alt="Our drone's view over the crowd and stage at Coldplay's Ahmedabad show"></picture></a><figcaption>Coldplay, Ahmedabad</figcaption></figure>
+<figure><a class="zoom" href="img/airframe.jpg"><picture><source srcset="img/airframe.webp" type="image/webp"><img src="img/airframe.jpg" width="1004" height="552" alt="A dark flying-wing airframe on a stand in our workshop"></picture></a><figcaption>in the workshop</figcaption></figure>
 </div>
 
 <p>Product work, sketch to ship:</p>
@@ -95,7 +95,7 @@ I speak six languages and read economics for fun.<br>
 I love Diet Coke.
 </p>
 <div class="pics">
-<figure><a class="zoom" href="img/kid-flying.jpg"><img src="img/kid-flying.jpg" width="217" height="150" loading="lazy" decoding="async" alt="Vineet as a boy with a radio transmitter, next to his dad holding a white model jet"></a></figure>
+<figure><a class="zoom" href="img/kid-flying.jpg"><picture><source srcset="img/kid-flying.webp" type="image/webp"><img src="img/kid-flying.jpg" width="217" height="150" loading="lazy" decoding="async" alt="Vineet as a boy with a radio transmitter, next to his dad holding a white model jet"></picture></a></figure>
 <figure><a class="zoom" href="img/me-now.jpg"><img src="img/me-now.jpg" width="120" height="150" loading="lazy" decoding="async" alt="Vineet, smiling, at a restaurant"></a></figure>
 </div>
 
@@ -133,8 +133,10 @@ I love Diet Coke.
     document.querySelectorAll('a.zoom').forEach(function (a) {
       a.addEventListener('click', function (e) {
         e.preventDefault();
-        var img = a.querySelector('img'), el = document.createElement('img');
-        el.src = a.getAttribute('href'); el.alt = img ? img.alt : '';
+        var img = a.querySelector('img'), el = document.createElement('img'), href = a.getAttribute('href');
+        /* the copy the page already loaded (WebP where the browser took it), so nothing downloads twice */
+        el.src = img && img.currentSrc && img.getAttribute('src') === href ? img.currentSrc : href;
+        el.alt = img ? img.alt : '';
         box.innerHTML = ''; box.appendChild(el); droneOn(false); d.showModal();
       });
     });

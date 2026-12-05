@@ -83,3 +83,15 @@ Anything else is shown as typed.
 The build writes `sitemap.xml` and `robots.txt`, removes `blog/` and leaves the homepage as it is: the nav (`home`,
 `blog`) appears on every page, the homepage included, with the first published post. The build owns `blog/`
 entirely: anything put there by hand is removed.
+
+## The homepage's pictures
+
+`index.html` and its pictures in `img/` are hand-made, not built. A picture that only ever shows small (the second
+grid row) is saved at 384 pixels wide: twice its 168px cell, and enough for the widest phones. One that opens big when
+clicked keeps its full size, since the enlarged view shows every pixel.
+
+The large photos also have a `.webp` copy beside them, served through `<picture>` with the JPEG as the fallback and
+made with `cwebp -q 82 -m 6 -sharp_yuv -metadata none` (`brew install webp`; only for this, the build needs nothing
+installed). The quality is the lowest that looks the same as the JPEG: 82 for most, 84 for the concert, 88 for the
+grainy airframe. A photo whose copy would save little (`me-now.jpg`) has none. Replace a photo and its copy together:
+`_tools/tests/test_homepage.py` fails when a copy's pixel size differs from its JPEG's, or when it is no lighter.
