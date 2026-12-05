@@ -75,7 +75,8 @@ class _Published:
         return exact_file(self.root, rel)
 
 
-def _target_exists(site_path: str, files: Dict[str, bytes], published) -> bool:
+def _target(site_path: str, files: Dict[str, bytes], published) -> Optional[str]:
+    """The file a site path reaches: one this build writes, or one git will publish. None when there is none."""
     rel = site_path.lstrip("/")
     if not rel:
         candidates = ["index.html"]
@@ -89,12 +90,23 @@ def _target_exists(site_path: str, files: Dict[str, bytes], published) -> bool:
         if not publishable(candidate):
             continue
         if candidate in files:
-            return True
+            return candidate
         if (candidate.lower() + "/").startswith(owned):
             continue  # blog/ on disk may be stale; only this build's output counts
         if published(candidate):
-            return True
-    return False
+            return candidate
+    return None
+
+
+def first_link(root: Path, rel: str) -> Optional[str]:
+    """The first part of rel, from the root down, that is a symbolic link (as a path from the root), or None."""
+    path = Path(root)
+    parts = PurePosixPath(rel).parts
+    for number, part in enumerate(parts, start=1):
+        path = path / part
+        if path.is_symlink():
+            return "/".join(parts[:number])
+    return None
 
 
 def _local_file(post: Post, root: Path, src: str) -> Optional[Path]:
@@ -158,18 +170,33 @@ def build(root: Path, drafts: bool = False) -> Outputs:
                         ": the names differ only in case, and a Mac keeps them as one file; rename one")
 
     published = _Published(root)
+
+    def wrong(post: Post, url: str) -> Optional[str]:
+        """What is wrong with a link or image's target, or None when it will be on the live site."""
+        site_path = _site_path(post, url)
+        if site_path is None:
+            return None
+        target = _target(site_path, files, published)
+        if target is None:
+            return "points at nothing on the site"
+        link = None if target in files else first_link(root, target)
+        if link:
+            return (f"is a symbolic link; git commits the link, not the file, so the live site would not have it: "
+                    f"put the file itself at {link}")
+        return None
+
     for post in posts:
         name = post.source.name
         refs: List[Tuple[str, int, str]] = [(u, n, "link") for u, n in post.rendered.links]
         refs += [(u, n, "image") for u, n in post.rendered.images]
         for url, line, kind in refs:
-            site_path = _site_path(post, url)
-            if site_path is not None and not _target_exists(site_path, files, published):
-                problems.append(f"{name}: line {post.body_line + line - 1}: the {kind} {url} points at nothing on the site")
+            problem = wrong(post, url)
+            if problem:
+                problems.append(f"{name}: line {post.body_line + line - 1}: the {kind} {url} {problem}")
         if post.image:
-            site_path = _site_path(post, post.image)
-            if site_path is not None and not _target_exists(site_path, files, published):
-                problems.append(f"{name}: image: {post.image} points at nothing on the site")
+            problem = wrong(post, post.image)
+            if problem:
+                problems.append(f"{name}: image: {post.image} {problem}")
 
     if problems:
         raise BuildError(problems)

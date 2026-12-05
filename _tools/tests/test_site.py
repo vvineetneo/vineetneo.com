@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -593,6 +594,44 @@ class OutputNames(Site):
                                        "blog/a/Sub/y.png"]),
                          [["blog/a/Sub/y.png", "blog/a/sub/Y.png"], ["blog/a/X.png", "blog/a/x.png"]])
         self.assertEqual(case_clashes(["blog/a/x.png", "blog/b/x.png"]), [])
+
+
+class SymbolicLinks(Site):
+    """git commits a link, not the file it points at, so the build refuses a linked source."""
+
+    def outside(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        return Path(folder.name)
+
+    def test_a_site_picture_that_is_a_link_is_refused(self):
+        outside = self.outside()
+        (outside / "holiday.jpg").write_bytes(png(48, 60))
+        (self.root / "img" / "holiday.jpg").symlink_to(outside / "holiday.jpg")
+        self.write("hol", post(body="![Beach](/img/holiday.jpg)", extra="image: /img/holiday.jpg\n"))
+        found = self.problems()
+        self.assertIn("hol.md: line 8: the image /img/holiday.jpg is a symbolic link", found)
+        self.assertIn("hol.md: image: /img/holiday.jpg is a symbolic link", found)
+
+    def test_a_link_to_a_picture_in_the_repository_is_refused_too(self):
+        (self.root / "img" / "alias.png").symlink_to("kid.png")
+        self.write("a", post(body="![k](/img/alias.png)"))
+        self.assertIn("the image /img/alias.png is a symbolic link", self.problems())
+
+    def test_a_picture_in_a_linked_folder_is_refused(self):
+        outside = self.outside()
+        (outside / "a.png").write_bytes(png(10, 10))
+        (self.root / "img" / "trip").symlink_to(outside)
+        self.write("a", post(body="[a picture](/img/trip/a.png)"))
+        self.assertIn("the link /img/trip/a.png is a symbolic link", self.problems())
+
+    def test_a_linked_site_picture_is_refused_in_a_git_repository(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, capture_output=True)
+        outside = self.outside()
+        (outside / "holiday.jpg").write_bytes(png(48, 60))
+        (self.root / "img" / "holiday.jpg").symlink_to(outside / "holiday.jpg")
+        self.write("hol", post(body="![Beach](/img/holiday.jpg)"))
+        self.assertIn("is a symbolic link", self.problems())
 
 
 if __name__ == "__main__":
