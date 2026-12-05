@@ -45,6 +45,9 @@ TAG = re.compile(r"<([A-Za-z][^\s/>]*)((?:[\s/]|" + ATTR.pattern + r")*)(?:>|\Z)
 MARKUP = re.compile(TAG.pattern + "|" + COMMENT.pattern, re.A | re.S)  # a comment matches with group 1 None
 RAW_HEADING = re.compile(r"h[2-6]")
 RAW_URL_KINDS = {"href": "link", "xlink:href": "link", "src": "image", "srcset": "image", "poster": "image"}
+# Addresses a browser runs or loads that the build does not look for as a link or file (a form's, an embed's): their
+# scheme is checked, nothing else.
+RAW_URL_OTHER = {"action", "formaction", "data"}
 
 URL = r"((?:[^()\s]|\([^()\s]*\))+)"
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
@@ -265,7 +268,7 @@ class _Renderer:
                 if name == "id":
                     self.ids.add(html.unescape(value))
                 kind = RAW_URL_KINDS.get(name)
-                if kind is None:
+                if kind is None and name not in RAW_URL_OTHER:
                     continue
                 n = line + block.count("\n", 0, start)
                 # Checked as the browser reads the value, character references decoded (where Python's decoding
@@ -273,6 +276,8 @@ class _Renderer:
                 # since the build decodes it when it looks for the file.
                 for url in (source_set(html.unescape(value)) if name == "srcset" else [html.unescape(value)]):
                     self.check_url(url, n, value)
+                if kind is None:
+                    continue
                 if kind == "link":
                     found = self.links
                 elif name == "src" and element != "img":

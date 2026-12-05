@@ -465,6 +465,21 @@ class AddressesAsABrowserReadsThem(unittest.TestCase):
                 with self.subTest(tag=tag), self.assertRaises(MarkdownError):
                     render(tag)
 
+    def test_a_form_or_embed_address_is_refused(self):
+        """A form's action, a button's formaction and an object's data run or load an address too."""
+        for value in ("javascript:alert(1)", "&#106;avascript:alert(1)", "data:text/html,hi", "vbscript:x"):
+            for tag in (f'<form action="{value}"><button>Subscribe</button></form>',
+                        f'<div><button formaction="{value}" form="f">Go</button></div>',
+                        f'<div><input type="submit" formaction={value}></div>',
+                        f'<div><object data="{value}" width="10" height="10"></object></div>'):
+                with self.subTest(tag=tag), self.assertRaises(MarkdownError):
+                    render(tag)
+
+    def test_a_form_or_embed_address_is_not_taken_for_a_link_or_picture(self):
+        out = render('<form action="https://example.com/subscribe"><button formaction="/send">Go</button></form>\n\n'
+                     '<div><object data="chart.svg" width="10" height="10"></object></div>')
+        self.assertEqual((out.links, out.images, out.files), ([], [], []))
+
     def test_an_encoded_scheme_in_a_srcset_is_refused(self):
         for value in ('a.png 1x, &#100;ata:image/png,x 2x', 'a.png 1x&#44; data:image/png,x 2x'):
             with self.subTest(value=value), self.assertRaises(MarkdownError):
