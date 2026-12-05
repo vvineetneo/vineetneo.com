@@ -14,7 +14,7 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import unquote, urljoin, urlsplit
 
 from . import config, pages
-from .images import image_size
+from .images import has_location, image_size
 from .posts import BuildError, Post, clutter, load_posts, nfc, read_source
 
 SKIP_SCHEMES = re.compile(r"^([a-z][a-z0-9+.-]*:|//)", re.I)
@@ -191,6 +191,10 @@ def build(root: Path, drafts: bool = False) -> Outputs:
             except OSError as error:
                 problems.append(f"{source}: cannot be read ({error.strerror})")
                 continue
+            if has_location(files[output]):
+                problems.append(f"{source}: the photo holds the place it was taken (GPS), which anyone could read "
+                                f"from the site or the repository; open it in Preview, Tools > Show Inspector, the "
+                                f"GPS tab, Remove Location Info, and save")
             sources[output] = source
 
     bodies: Dict[str, str] = {}

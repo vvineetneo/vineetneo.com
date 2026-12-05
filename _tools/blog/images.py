@@ -6,7 +6,7 @@ import os
 import stat
 import struct
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 # JPEG start-of-frame markers: C0-CF, except C4 (Huffman tables), C8 (reserved) and CC (arithmetic coding).
 SOF = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
@@ -33,6 +33,78 @@ def image_size(path: Path) -> Optional[Tuple[int, int]]:
     except (struct.error, IndexError):
         return None
     return None
+
+
+def has_location(data: bytes) -> bool:
+    """True when a JPEG, PNG or WebP picture holds the place it was taken: a GPS latitude or longitude in its EXIF,
+    or in its XMP (written as text, exif:GPSLatitude). A phone's camera writes one when location is on."""
+    if b"GPSLatitude" in data or b"GPSLongitude" in data:
+        return True
+    return any(_gps(tiff) for tiff in _exif_blocks(data))
+
+
+def _exif_blocks(data: bytes) -> List[bytes]:
+    """The EXIF (TIFF) blocks in a JPEG's APP1 segments, a PNG's eXIf chunk or a WebP's EXIF chunk."""
+    blocks: List[bytes] = []
+    try:
+        if data[:2] == b"\xff\xd8":
+            i = 2
+            while i + 4 <= len(data) and data[i] == 0xFF and data[i + 1] not in (0xD9, 0xDA):
+                if data[i + 1] == 0xFF or data[i + 1] in (0xD8, 0x01) or 0xD0 <= data[i + 1] <= 0xD7:
+                    i += 1 if data[i + 1] == 0xFF else 2
+                    continue
+                length = struct.unpack(">H", data[i + 2:i + 4])[0]
+                payload = data[i + 4:i + 2 + length]
+                if data[i + 1] == 0xE1 and payload[:6] == b"Exif\x00\x00":
+                    blocks.append(payload[6:])
+                i += 2 + length
+        elif data[:8] == b"\x89PNG\r\n\x1a\n":
+            i = 8
+            while i + 8 <= len(data):
+                length, kind = struct.unpack(">I", data[i:i + 4])[0], data[i + 4:i + 8]
+                if kind == b"eXIf":
+                    blocks.append(data[i + 8:i + 8 + length])
+                i += 12 + length
+        elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            i = 12
+            while i + 8 <= len(data):
+                kind, length = data[i:i + 4], struct.unpack("<I", data[i + 4:i + 8])[0]
+                if kind == b"EXIF":
+                    block = data[i + 8:i + 8 + length]
+                    blocks.append(block[6:] if block[:6] == b"Exif\x00\x00" else block)
+                i += 8 + length + (length & 1)
+    except struct.error:
+        pass
+    return blocks
+
+
+def _gps(tiff: bytes) -> bool:
+    """True when a TIFF block's GPS IFD (pointed at by tag 0x8825 in IFD0) holds a latitude or a longitude that is
+    not all zeros (a camera with no fix may write zeros)."""
+    try:
+        order = {b"II": "<", b"MM": ">"}.get(tiff[:2])
+        if order is None:
+            return False
+
+        def entries(offset):
+            for k in range(struct.unpack(order + "H", tiff[offset:offset + 2])[0]):
+                entry = offset + 2 + 12 * k
+                yield struct.unpack(order + "HHII", tiff[entry:entry + 12])
+
+        gps = next((value for tag, _, _, value in entries(struct.unpack(order + "I", tiff[4:8])[0])
+                    if tag == 0x8825), None)
+        if gps is None:
+            return False
+        for tag, kind, count, value in entries(gps):
+            if tag in (2, 4):  # GPSLatitude, GPSLongitude: three rationals each
+                if kind != 5 or count != 3:
+                    return True
+                numbers = struct.unpack(order + "6I", tiff[value:value + 24])
+                if any(numbers[0::2]):
+                    return True
+    except struct.error:
+        pass
+    return False
 
 
 def _orientation(segment: bytes) -> int:

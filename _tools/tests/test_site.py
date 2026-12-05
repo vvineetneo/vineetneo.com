@@ -20,7 +20,7 @@ from blog.cli import main  # noqa: E402
 from blog.pages import ICON_LINKS  # noqa: E402
 from blog.posts import BuildError  # noqa: E402
 from blog.site import build, case_clashes  # noqa: E402
-from test_images import png  # noqa: E402
+from test_images import jpeg_with_gps, png  # noqa: E402
 
 try:
     import xml.parsers.expat  # noqa: F401
@@ -1486,6 +1486,20 @@ class Unreadable(Site):
         self.assertIn("the image /img/pipe.png points at nothing", done.stderr)
         self.assertIn("the image /img/%2e%2e/img/pipe.png points at nothing", done.stderr)
         self.assertNotIn("Traceback", done.stderr)
+
+
+
+class Location(Site):
+    def test_a_photo_that_holds_where_it_was_taken_stops_the_build(self):
+        """The build copies a post's pictures byte for byte, and _blog/ is committed to a public repository too, so
+        a phone photo's GPS position would be public twice over: the build names the file and how to remove it."""
+        self.write("the-tin-shed", post(body="![The shed](IMG_4512.JPG)"))
+        self.asset("the-tin-shed", "IMG_4512.JPG", jpeg_with_gps(400, 300))
+        found = self.problems()
+        self.assertIn("_blog/the-tin-shed/IMG_4512.JPG: the photo holds the place it was taken (GPS)", found)
+        self.assertIn("Remove Location Info", found)
+        self.asset("the-tin-shed", "IMG_4512.JPG", jpeg_with_gps(400, 300, latitude=(0, 0, 0), longitude=(0, 0, 0)))
+        self.assertIn("blog/the-tin-shed/IMG_4512.JPG", build(self.root).files)
 
 
 if __name__ == "__main__":

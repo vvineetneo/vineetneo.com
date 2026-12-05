@@ -35,7 +35,9 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 
 2. Pictures go in `_blog/<slug>/` (`_blog/mint-clove/jars.jpg`, written `![Four jars of beads](jars.jpg)`).
    Every picture needs its alt text, an `<img>` in raw HTML too: `alt="what it shows"`, or `alt=""` for one that is
-   only decoration. Site-wide pictures can be linked from `/img/`. Name files without a leading
+   only decoration. A phone photo often holds the place it was taken (GPS), and the build stops on one, since
+   `_blog/` is public too: remove it in Preview (Tools > Show Inspector, the GPS tab, Remove Location Info), or turn
+   Location off under Options in the iPhone's share sheet before AirDrop. Site-wide pictures can be linked from `/img/`. Name files without a leading
    `_`, `.`, `#` or `~` (cameras write `_DSC0042.JPG`: rename it), since GitHub Pages won't publish those, and write
    names in their exact case: the live site is case-sensitive even though a Mac is not. A space ends a Markdown
    address, so write each space in a name as `%20`, or rename the file: a Mac's `Screenshot 2026-12-05 at 10.30.12.png`
