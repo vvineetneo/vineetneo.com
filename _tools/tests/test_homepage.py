@@ -1,5 +1,7 @@
-"""The homepage's pictures: every file is there, every <img> carries its size, and the load hints stay where they belong."""
+"""The homepage, which is written by hand: its pictures (every file is there, every <img> carries its size, the load
+hints stay where they belong), and the drone that stands in for the pointer."""
 
+import re
 import sys
 import unittest
 from html.parser import HTMLParser
@@ -45,8 +47,54 @@ class Pictures(HTMLParser):
 
 def homepage():
     parser = Pictures()
-    parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
+    parser.feed(source())
     return parser
+
+
+def source():
+    return (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def stylesheet():
+    """The homepage's own <style> (the build's nav styles come after it, in their own region)."""
+    return re.search(r"<style>(.*?)</style>", source(), re.S).group(1)
+
+
+def script():
+    """The inline script: the zoom and the drone (the JSON-LD script has a type and is not matched)."""
+    return re.search(r"<script>(.*?)</script>", source(), re.S).group(1)
+
+
+def css_rules(css):
+    """(media, selectors, declarations) for each rule, in order: media is the enclosing @media prelude, or None; the
+    declarations are a dict with spaces taken out of each value ("none!important")."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    rules, preludes, start = [], [], 0
+    for i, ch in enumerate(css):
+        if ch == "{":
+            preludes.append(" ".join(css[start:i].split()))
+        elif ch == "}" and preludes:
+            prelude = preludes.pop()
+            if not prelude.startswith("@"):
+                declarations = {}
+                for declaration in css[start:i].split(";"):
+                    if ":" in declaration:
+                        name, value = declaration.split(":", 1)
+                        declarations[name.strip()] = "".join(value.split())
+                media = preludes[-1].replace(" ", "") if preludes else None
+                rules.append((media, [" ".join(s.split()) for s in prelude.split(",")], declarations))
+        else:
+            continue
+        start = i + 1
+    return rules
+
+
+def rule(selector, media=None):
+    """The declarations of the one rule that lists this selector, outside any @media unless one is given."""
+    found = [d for m, selectors, d in css_rules(stylesheet()) if m == media and selector in selectors]
+    if len(found) != 1:
+        raise AssertionError(f"{len(found)} rules for {selector} ({media})")
+    return found[0]
 
 
 def local(src):
@@ -106,6 +154,40 @@ class Homepage(unittest.TestCase):
         self.assertTrue(lazy)
         for img, _ in self.page.images:
             self.assertEqual(img.get("loading") == "lazy", img.get("decoding") == "async", img["src"])
+
+
+class Pointer(unittest.TestCase):
+    """The drone stands in for the system's pointer only where it can: a pointer that hovers, a canvas to draw on, and
+    neither forced colours nor reduced motion. Its behaviour in a browser was measured over CDP; these check the code
+    that gives it."""
+
+    def test_forced_colours_and_reduced_motion_put_the_system_pointer_back(self):
+        """In forced colours (Windows High Contrast) the dot loses its fill and its ring, and on a dark theme the
+        drone's black lines vanish too, so a mouse user is left with no pointer at all. The stylesheet itself puts the
+        pointer back and hides the drone, for forced colours and for reduced motion, the moment either is switched
+        on."""
+        for feature in ("forced-colors:active", "prefers-reduced-motion:reduce"):
+            hidden = reverted = False
+            for media, selectors, declarations in css_rules(stylesheet()):
+                if media is None or feature not in media:
+                    continue
+                if {"#drone", "#dot", "#trail"} <= set(selectors) and declarations.get("display") == "none!important":
+                    hidden = True
+                if {"html.drone-on", "html.drone-on *"} <= set(selectors) \
+                        and declarations.get("cursor") == "revert!important":
+                    reverted = True
+            self.assertTrue(hidden, f"#drone, #dot and #trail are not hidden under {feature}")
+            self.assertTrue(reverted, f"the system pointer is not put back under {feature}")
+
+    def test_the_script_follows_each_preference_as_it_changes(self):
+        """The script, not only the stylesheet, stands the drone down: it reads forced colours as well as reduced
+        motion and the kind of pointer, and follows each as it changes, never a value read once at load."""
+        code = script()
+        for query in ("(hover: hover) and (pointer: fine)", "(prefers-reduced-motion: reduce)",
+                      "(forced-colors: active)"):
+            self.assertIn(f"matchMedia('{query}')", code)
+        self.assertNotRegex(code, r"matchMedia\('[^']*'\)\.matches", "a preference read once at load")
+        self.assertIn("'change'", code)
 
 
 if __name__ == "__main__":
