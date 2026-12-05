@@ -210,7 +210,7 @@ class WithPosts(Site):
         self.assertIn('<strong aria-current="page">blog</strong>', self.page("blog/index.html"))
         post_page = self.page("blog/newer/index.html")
         self.assertIn('<a href="/">home</a>', post_page)
-        self.assertIn('<a href="/blog/">blog</a>', post_page)
+        self.assertIn('<a href="/blog/" aria-current="true">blog</a>', post_page)
         self.assertNotIn('aria-current="page"', post_page)
 
     def test_404_page_has_the_nav(self):
@@ -630,6 +630,17 @@ class Accessibility(Site):
         rule = re.search(r"#nav\{([^}]*)\}", wide).group(1)
         self.assertIn("line-height:24px", rule.split(";"))
 
+    def test_a_post_marks_the_blog_link_current(self):
+        pages = self.pages()
+        self.assertIn('<a href="/blog/" aria-current="true">blog</a>', pages["blog/newer/index.html"])
+        self.assertIn('<a href="/">home</a>', pages["blog/newer/index.html"])
+        self.assertIn('<a href="/blog/">blog</a>', pages["404.html"])
+        self.assertNotIn("aria-current", re.search(r"<nav .*?</nav>", pages["404.html"]).group(0))
+
+    def test_only_the_plain_text_current_item_is_black(self):
+        css = self.css("nav.css")
+        self.assertIn("#nav strong[aria-current]{color:#111}", css)
+        self.assertNotIn("#nav [aria-current]{color", css)
 
 
 if __name__ == "__main__":

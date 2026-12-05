@@ -37,6 +37,7 @@ NAV_CSS_START, NAV_CSS_END = "<!-- nav-css -->", "<!-- /nav-css -->"
 NAV_START, NAV_END = "<!-- nav -->", "<!-- /nav -->"
 
 HOME, BLOG = "home", "blog"
+POST = "post"  # a post's page: blog stays a link, marked as the section the page is in
 
 # The favicons, drawn by _tools/make_icons.py. The homepage's head carries the same three lines by hand.
 ICON_LINKS = ('<link rel="icon" href="/favicon.ico" sizes="32x32">\n'
@@ -140,11 +141,14 @@ def image_url(post: Post) -> str:
 # ----- nav -----
 
 def nav(current: Optional[str]) -> str:
-    """The site nav. `current` is HOME, BLOG or None (a post: blog stays a link)."""
+    """The site nav. `current` is HOME or BLOG (that item is plain text, the current page), POST (blog stays a
+    link, marked current: the post is in it) or None (the 404 page: nothing is current)."""
     items = []
     for key, href in ((HOME, "/"), (BLOG, f"/{config.OUTPUT_DIR}/")):
         if key == current:
             items.append(f'<strong aria-current="page">{key}</strong>')
+        elif current == POST and key == BLOG:
+            items.append(f'<a href="{href}" aria-current="true">{key}</a>')
         else:
             items.append(f'<a href="{href}">{key}</a>')
     return '<nav id="nav" aria-label="Site">' + '<span class="sep" aria-hidden="true"> · </span>'.join(items) + "</nav>"
@@ -211,7 +215,7 @@ def post_page(post: Post, body: str, share_size: Optional[Tuple[int, int]]) -> s
         modified=iso_datetime(post.updated),
         json_ld=json_ld(data),
         css=_css("page.css", "nav.css"),
-        nav=nav(None),
+        nav=nav(POST),
         date_iso=post.date.isoformat(),
         date_text=format_date(post.date),
         updated_text=updated,
