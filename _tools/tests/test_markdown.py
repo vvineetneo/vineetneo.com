@@ -287,5 +287,54 @@ class SecondReview(unittest.TestCase):
         self.assertEqual(html("Ends in a backslash\\"), "<p>Ends in a backslash\\</p>")
 
 
+class RawTags(unittest.TestCase):
+    """Raw HTML's addresses are read from its real tags only: never from comments or text (third review)."""
+
+    def test_commented_out_tag_is_not_checked(self):
+        for text in ('<!-- <img src="old-chart.png" alt="Old chart"> -->',
+                     '<!--\nold note\n<img src="old-chart.png" alt="Old chart"> -->',
+                     '<!-- <a href="javascript:alert(1)">x</a> -->'):
+            with self.subTest(text=text):
+                out = render(text)
+                self.assertEqual((out.images, out.links), ([], []))
+
+    def test_code_shown_as_text_in_a_table_is_not_checked(self):
+        out = render('<table>\n<tr><td>src</td><td><code>src="logo.png"</code></td></tr>\n'
+                     '<tr><td><code>&lt;img src="logo.png"&gt;</code></td><td><code>href=/old-page</code></td></tr>\n'
+                     '</table>')
+        self.assertEqual((out.images, out.links), ([], []))
+
+    def test_words_inside_an_attribute_value_are_not_checked(self):
+        out = render('<figure><img src="a.png" alt="write src=b.png here" data-src="lazy.png"></figure>')
+        self.assertEqual(out.images, [("a.png", 1)])
+
+    def test_malformed_tags_a_browser_follows_are_still_checked(self):
+        self.assertEqual(render('<div><img src="m.png"alt="x"></div>').images, [("m.png", 1)])
+        self.assertEqual(render("<div><a href=\"q/\" title=it's>q</a></div>").links, [("q/", 1)])
+        self.assertEqual(render('<div><a title="a > b" href="r/">r</a></div>').links, [("r/", 1)])
+        self.assertEqual(render('<DIV><IMG SRC="u.png" ALT="u"></DIV>').images, [("u.png", 1)])
+        self.assertEqual(render('<figure><img src="v.png" alt="v"\n\nNext.').images, [("v.png", 1)])
+
+    def test_a_tag_over_several_lines_is_checked_on_its_attribute_line(self):
+        self.assertEqual(render('<figure>\n<img\n  src="chart.png"\n  alt="A chart">\n</figure>').images,
+                         [("chart.png", 3)])
+        with self.assertRaises(MarkdownError) as caught:
+            render('Intro.\n\n<p><a\n  href="javascript:alert(1)">x</a></p>')
+        self.assertEqual(caught.exception.line, 4)
+
+    def test_addresses_report_their_own_line(self):
+        self.assertEqual(render('<div>\n<p>x</p>\n<a href="b/">b</a>\n</div>').links, [("b/", 3)])
+        self.assertEqual(render('<div>\n<!--\n\nx\n-->\n<a href="c/">c</a> <img src="d.png" alt="d">\n</div>').links,
+                         [("c/", 6)])
+        self.assertEqual(render('Intro.\n\n> <div>\n> <a href="e/">e</a>\n> </div>').links, [("e/", 4)])
+
+    def test_a_tag_with_no_closing_bracket_is_fast(self):
+        import time
+        start = time.perf_counter()
+        render("<div " + 'a="x" b = y ' * 3000)
+        render("<div>" + "<x a=b " * 3000)
+        self.assertLess(time.perf_counter() - start, 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()

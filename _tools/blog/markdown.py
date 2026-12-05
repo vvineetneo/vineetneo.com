@@ -31,7 +31,15 @@ QUOTE = re.compile(r"^ {0,3}> ?(.*)$")
 BULLET = re.compile(r"^ {0,3}([-*+])[ \t]+(.*)$")
 ORDERED = re.compile(r"^ {0,3}(\d{1,9})([.)])[ \t]+(.*)$")
 INDENTED = re.compile(r"^(\s{2,}|\t)")
-RAW_URL = re.compile(r"""\b(srcset|src|href|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""", re.I)
+# Raw HTML is read as a browser reads it, so the build checks only what a page really loads: comments are blanked
+# out first, then each start tag runs from its name to the first > outside a quoted value, even a malformed one (no
+# space between attributes, a quote inside an unquoted value), or to the block's end, as an unclosed tag runs on in a
+# browser. So a tag always matches, and the scan stays linear however broken the tags are. Text, code shown as text
+# included, has no "<" followed by a letter, so it is never read as a tag.
+COMMENT = re.compile(r"<!--(?:-?>|.*?(?:-->|\Z))", re.S)
+ATTR = re.compile(r"""([^\s/>][^\s/>=]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*)))?""", re.A)
+TAG = re.compile(r"<([A-Za-z][^\s/>]*)((?:[\s/]|" + ATTR.pattern + r")*)(?:>|\Z)", re.A)
+RAW_URL_KINDS = {"href": "link", "xlink:href": "link", "src": "image", "srcset": "image", "poster": "image"}
 RAW_ID = re.compile(r"""\bid\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
 
 URL = r"((?:[^()\s]|\([^()\s]*\))+)"
@@ -162,14 +170,20 @@ class _Renderer:
             parts.append(text)
         return "<p>" + self.inline("\n".join(parts), lines[0][0]) + "</p>"
 
-    def raw_urls(self, text: str, line: int) -> None:
-        for m in RAW_URL.finditer(text):
-            name = m.group(1).lower()
-            value = next(g for g in m.groups()[1:] if g is not None)
-            urls = [c.split()[0] for c in value.split(",") if c.strip()] if name == "srcset" else [value]
-            for url in urls:
-                self.check_url(url, line)
-                (self.links if name == "href" else self.images).append((url, line))
+    def raw_tags(self, block: str, line: int) -> None:
+        """Check a raw HTML block's start tags; `line` is the block's first line. Comments and text are skipped."""
+        block = COMMENT.sub(lambda c: re.sub(r"[^\n]", " ", c.group(0)), block)
+        for tag in TAG.finditer(block):
+            for a in ATTR.finditer(tag.group(2)):
+                name = a.group(1).lower()
+                value = next((g for g in a.groups()[1:] if g is not None), None)
+                if value is None or name not in RAW_URL_KINDS:
+                    continue
+                n = line + block.count("\n", 0, tag.start(2) + a.start())
+                urls = [c.split()[0] for c in value.split(",") if c.strip()] if name == "srcset" else [value]
+                for url in urls:
+                    self.check_url(url, n)
+                    (self.links if RAW_URL_KINDS[name] == "link" else self.images).append((url, n))
 
     def raw_block(self, lines: List[Tuple[int, str]], i: int) -> Tuple[str, int]:
         """A raw HTML block from line i: to the next blank line, or past it while a comment is open. A block that
@@ -185,7 +199,6 @@ class _Renderer:
                                                      "not inside one")
                 break
             raw.append(lines[i][1])
-            self.raw_urls(lines[i][1], lines[i][0])
             i += 1
             joined = "\n".join(raw)
             if joined.rfind("<!--") > joined.rfind("-->"):
@@ -197,7 +210,9 @@ class _Renderer:
                 continue
             if comment and raw[-1].rstrip().endswith("-->"):
                 break
-        return "\n".join(raw), i
+        block = "\n".join(raw)
+        self.raw_tags(block, number)
+        return block, i
 
     def blocks(self, lines: List[Tuple[int, str]], top: bool) -> Tuple[List[str], Optional[int]]:
         out: List[str] = []
