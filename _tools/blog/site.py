@@ -158,10 +158,16 @@ def build(root: Path, drafts: bool = False) -> Outputs:
     published = _Published(root)
     sources: Dict[str, str] = {}
     for post in posts:
+        pages_named = set()
         for asset in post.assets:
             source = f"{config.SOURCE_DIR}/{post.slug}/{asset}"
-            if asset.lower() == "index.html":  # a Mac keeps Index.html and index.html as one file
-                problems.append(f"{source}: that name is the post's own page")
+            first = PurePosixPath(asset).parts[0]
+            # A file or a folder named index.html, in any case: a Mac keeps Index.html and index.html as one name,
+            # and the post's page could not be written beside a folder of its name.
+            if first.lower() == "index.html":
+                if first not in pages_named:
+                    pages_named.add(first)
+                    problems.append(f"{config.SOURCE_DIR}/{post.slug}/{first}: that name is the post's own page")
                 continue
             if not publishable(asset):
                 problems.append(f"{source}: GitHub Pages will not publish a name starting with _ . # or ~; rename it")

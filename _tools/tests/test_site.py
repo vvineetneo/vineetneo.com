@@ -593,6 +593,21 @@ class OutputNames(Site):
                 self.asset("exhibit", name, b"<!doctype html><p>exhibit</p>")
                 self.assertIn(f"_blog/exhibit/{name}: that name is the post's own page", self.problems())
 
+    def test_a_folder_named_index_html_in_any_case(self):
+        for name in ("index.html", "Index.html"):
+            with self.subTest(name=name):
+                self.write("exhibit", post(body=f"![a table]({name}/x.png)"))
+                shutil.rmtree(self.root / "_blog" / "exhibit", ignore_errors=True)
+                (self.root / "_blog" / "exhibit" / name).mkdir(parents=True)
+                (self.root / "_blog" / "exhibit" / name / "x.png").write_bytes(png(10, 10))
+                (self.root / "_blog" / "exhibit" / name / "y.png").write_bytes(png(10, 10))
+                found = self.problems()
+                self.assertEqual(found.count("that name is the post's own page"), 1, found)
+                self.assertIn(f"_blog/exhibit/{name}: that name is the post's own page", found)
+                code, _, err = self.run_cli()
+                self.assertEqual(code, 1, err)
+                self.assertFalse((self.root / "blog").exists())
+
     def test_the_build_writes_nothing_and_check_fails_for_it(self):
         self.write("exhibit", post(body="[the table](Index.html)"))
         self.asset("exhibit", "Index.html", b"<!doctype html><p>exhibit</p>")
