@@ -643,11 +643,26 @@ class Accessibility(Site):
     def test_keyboard_focus_looks_like_hover_with_a_dotted_ring(self):
         css = self.css("page.css")
         focus = "a:focus-visible{background:#ff91a4;color:#111;text-decoration:none;outline:1px dotted #111}"
-        self.assertIn(focus, css.splitlines())
+        # A link's own outline does not go around a block picture inside it (.post img is
+        # display:block), so the same dotted ring is drawn on the picture.
+        picture = ".post a:focus-visible img{outline:1px dotted #111;outline-offset:2px}"
+        lines = css.splitlines()
+        self.assertIn(focus, lines)
+        self.assertIn(picture, lines)
         self.assertLess(css.index("a:hover{"), css.index(focus))
         for path, page in self.pages().items():
             with self.subTest(path):
                 self.assertIn(focus, page)
+                self.assertIn(picture, page)
+
+    def test_a_linked_picture_in_a_post_is_a_block_image_inside_the_link(self):
+        """The case the picture's ring is for: Markdown's [![alt](pic)](url) gives <a><img></a>."""
+        self.write("linked", post(body="[![A drone](pic.png)](https://example.com/)"))
+        self.asset("linked", "pic.png", png(384, 216))
+        page = build(self.root).files["blog/linked/index.html"].decode()
+        self.assertIn('<a href="https://example.com/"><img src="pic.png" alt="A drone" width="384" height="216"></a>',
+                      page)
+        self.assertIn(".post img{display:block;", self.css("page.css"))
 
     def test_a_post_marks_the_blog_link_current(self):
         pages = self.pages()
