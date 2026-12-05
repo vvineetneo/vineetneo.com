@@ -295,6 +295,47 @@ class SecondReview(unittest.TestCase):
         self.assertEqual(html("Ends in a backslash\\"), "<p>Ends in a backslash\\</p>")
 
 
+class OneLevelLists(unittest.TestCase):
+    """Lists are one level: a list item or code block indented under an item would be flattened into the list or its
+    text, so the build stops on it instead."""
+
+    def error(self, text):
+        with self.assertRaises(MarkdownError) as caught:
+            render(text)
+        return caught.exception
+
+    def test_an_item_indented_under_another_is_refused(self):
+        for text, line in (("- Spices\n  - mint\n  - clove\n- Paan", 2), ("1. One\n   - a\n2. Two", 2),
+                           ("1. One\n   1. a\n2. Two", 2), ("- a\n\n  - b", 3), ("- a\n    - b", 2), ("- a\n\t- b", 2),
+                           ("Intro.\n\n> - a\n>   - b", 4), ("* a\n  + b", 2)):
+            with self.subTest(text=text):
+                error = self.error(text)
+                self.assertEqual(error.line, line)
+                self.assertIn("lists don't nest", error.message)
+
+    def test_a_code_block_indented_under_an_item_is_refused(self):
+        for text, line in (("1. Install the logger:\n   ```\n   pip install pyserial\n   python log.py\n   ```\n2. Run",
+                            2),
+                           ("1. Install:\n\n   ```\n   pip install pyserial\n   ```\n2. Run", 3),
+                           ("- a\n  ~~~\n  x\n  ~~~", 2)):
+            with self.subTest(text=text):
+                error = self.error(text)
+                self.assertEqual(error.line, line)
+                self.assertIn("code block", error.message)
+
+    def test_items_short_of_the_text_above_them_are_still_siblings(self):
+        self.assertEqual(html("- a\n - b"), "<ul>\n<li>a</li>\n<li>b</li>\n</ul>")
+        self.assertEqual(html("-   a\n  - b"), "<ul>\n<li>a</li>\n<li>b</li>\n</ul>")
+        self.assertEqual(html("1. a\n  - b"), "<ol>\n<li>a</li>\n</ol>\n<ul>\n<li>b</li>\n</ul>")
+        self.assertEqual(html("- The year was\n  1984. It was cold."),
+                         "<ul>\n<li>The year was\n1984. It was cold.</li>\n</ul>")
+
+    def test_code_after_a_list_still_builds(self):
+        self.assertEqual(html("1. Install:\n\n```\npip install pyserial\n```\n\n2. Run"),
+                         '<ol>\n<li>Install:</li>\n</ol>\n<pre tabindex="0"><code>pip install pyserial</code></pre>\n'
+                         '<ol start="2">\n<li>Run</li>\n</ol>')
+
+
 class RawTags(unittest.TestCase):
     """Raw HTML's addresses are read from its real tags only: never from comments or text (third review)."""
 

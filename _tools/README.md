@@ -92,7 +92,7 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 | `[text](#the-roof)`, `[text](/blog/other-post/#the-roof)` | a link to a section: `## The roof` is `#the-roof`, the heading in lower case with each run of other characters (an accent too) a hyphen, so `## Q&A: what's next?` is `#q-a-what-s-next`, and a second `## The roof` is `#the-roof-2` |
 | `![what it shows](picture.jpg)` | a picture, sized from the file |
 | `> quote` | a quote |
-| `- item`, `1. item` | lists |
+| `- item`, `1. item` | lists, one level: an item or code block indented under an item stops the build, so put sub-items in a list of their own, and code after the list |
 | ```` ``` ```` on the lines around code | a code block |
 | `---` | a thin rule |
 | A line starting with `<table>`, `<figure>`, `<div>`… | raw HTML, up to the next blank line |

@@ -450,25 +450,44 @@ class _Renderer:
             m = ORDERED.match(text)
             return bool(BULLET.match(text)) or bool(m and m.group(1) == "1")
 
+        def nested(number, text):
+            """Refuse a list item or code block indented as far as the item's text: lists here are one level, and
+            either would be read as part of the list above it, or of its text."""
+            body = text.lstrip()
+            if len(text[:len(text) - len(body)].expandtabs(4)) < offset:
+                return
+            if FENCE.match(body):
+                raise MarkdownError(number, "a code block can't go inside a list item: end the list, then put the "
+                                            "code block at the left edge")
+            if interrupts(body):
+                raise MarkdownError(number, "lists don't nest: move this item to the left edge, or put the "
+                                            "sub-items in a list of their own")
+
         first = lines[i][1]
         this = kind(first)
         items: List[List[Tuple[int, str]]] = []
         start = ORDERED.match(first).group(1) if this != "ul" else None
+        offset = 0  # where the current item's text starts, tabs to four columns
         while i < len(lines):
             number, text = lines[i]
             if not text.strip():
                 j = i + 1
                 while j < len(lines) and not lines[j][1].strip():
                     j += 1
+                if j < len(lines):
+                    nested(*lines[j])
                 if j < len(lines) and kind(lines[j][1]) == this and not INDENTED.match(lines[j][1]):
                     i = j
                     continue
                 break
+            if items:
+                nested(number, text)
             if items and INDENTED.match(text) and not interrupts(text):
                 items[-1].append((number, text))
             elif kind(text) == this:
                 m = BULLET.match(text) or ORDERED.match(text)
                 items.append([(number, m.group(m.lastindex))])
+                offset = len(text[:m.start(m.lastindex)].expandtabs(4))
             elif items and not (kind(text) or MORE.match(text) or FENCE.match(text) or HEADING.match(text)
                                 or RULE.match(text) or QUOTE.match(text) or RAW_START.match(text)):
                 items[-1].append((number, text))  # a wrapped line, unindented: CommonMark's lazy continuation
