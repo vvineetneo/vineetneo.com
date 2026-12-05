@@ -371,6 +371,22 @@ class Accessibility(unittest.TestCase):
             with self.subTest(text=text):
                 render(text)
 
+    def test_a_heading_may_not_skip_a_level(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render("Intro.\n\n### Straight to three")
+        self.assertEqual(caught.exception.line, 3)
+        self.assertIn("use ## here", caught.exception.message)
+        with self.assertRaises(MarkdownError) as caught:
+            render("## Two\n\nText.\n\n#### Four")
+        self.assertEqual(caught.exception.line, 5)
+        self.assertIn("use ### here", caught.exception.message)
+        with self.assertRaises(MarkdownError):
+            render("## Two\n\n> #### Quoted four")
+
+    def test_headings_may_step_back_up_any_number_of_levels(self):
+        self.assertEqual(html("## A\n### B\n#### C\n## D\n### E"),
+                         '<h2 id="a">A</h2>\n<h3 id="b">B</h3>\n<h4 id="c">C</h4>\n<h2 id="d">D</h2>\n<h3 id="e">E</h3>')
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -84,6 +84,7 @@ class _Renderer:
     def __init__(self):
         self.ids = set(RESERVED_IDS)
         self.headings: List[str] = []
+        self.level = 1  # the last heading's level; the post's title is its h1
         self.links: List[Tuple[str, int]] = []
         self.images: List[Tuple[str, int]] = []
 
@@ -281,6 +282,11 @@ class _Renderer:
                     raise MarkdownError(number, "a post's # heading is its title, set in the front matter; use ## here")
                 if level > 4:
                     raise MarkdownError(number, "headings go to #### at most")
+                if level > self.level + 1:
+                    above = "the post's title (its #)" if self.level == 1 else f"the {'#' * self.level} heading above"
+                    raise MarkdownError(number, f"this heading skips a level: under {above}, "
+                                                f"use {'#' * (self.level + 1)} here")
+                self.level = level
                 inner = self.inline((heading.group(2) or "").strip(), number)
                 if not inner:
                     raise MarkdownError(number, "this heading is empty")
