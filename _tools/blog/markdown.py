@@ -11,7 +11,8 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+from typing import Iterator, List, Optional, Tuple
+from urllib.parse import quote
 
 RESERVED_IDS = {"page", "nav"}
 
@@ -31,14 +32,17 @@ QUOTE = re.compile(r"^ {0,3}> ?(.*)$")
 BULLET = re.compile(r"^ {0,3}([-*+])[ \t]+(.*)$")
 ORDERED = re.compile(r"^ {0,3}(\d{1,9})([.)])[ \t]+(.*)$")
 INDENTED = re.compile(r"^(\s{2,}|\t)")
-# Raw HTML is read as a browser reads it, so the build checks only what a page really loads: comments are blanked
-# out first, then each start tag runs from its name to the first > outside a quoted value, even a malformed one (no
-# space between attributes, a quote inside an unquoted value), or to the block's end, as an unclosed tag runs on in a
-# browser. So a tag always matches, and the scan stays linear however broken the tags are. Text, code shown as text
-# included, has no "<" followed by a letter, so it is never read as a tag.
+# Raw HTML is read as a browser reads it, so the build checks only what a page really loads, and the feed makes
+# absolute exactly what the build checked (start_tags, below, serves both). Comments and start tags are read in one
+# pass from the left, as a browser's tokenizer meets them: a comment is stepped over whole, and a "<!--" inside a
+# quoted value is part of its tag. Each start tag runs from its name to the first > outside a quoted value, even a
+# malformed one (no space between attributes, a quote inside an unquoted value), or to the end, as an unclosed tag
+# runs on in a browser. So a tag always matches, and the scan stays linear however broken the tags are. Text, code
+# shown as text included, has no "<" followed by a letter, so it is never read as a tag.
 COMMENT = re.compile(r"<!--(?:-?>|.*?(?:-->|\Z))", re.S)
 ATTR = re.compile(r"""([^\s/>][^\s/>=]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*)))?""", re.A)
 TAG = re.compile(r"<([A-Za-z][^\s/>]*)((?:[\s/]|" + ATTR.pattern + r")*)(?:>|\Z)", re.A)
+MARKUP = re.compile(TAG.pattern + "|" + COMMENT.pattern, re.A | re.S)  # a comment matches with group 1 None
 RAW_HEADING = re.compile(r"h[2-6]")
 RAW_URL_KINDS = {"href": "link", "xlink:href": "link", "src": "image", "srcset": "image", "poster": "image"}
 
@@ -46,6 +50,12 @@ URL = r"((?:[^()\s]|\([^()\s]*\))+)"
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
 IMAGE = re.compile(r"!\[([^\]]*)\]\(\s*" + URL + r"\s*\)")
 LINK = re.compile(r"\[([^\]]+)\]\(\s*" + URL + r"\s*\)")
+# What is left of a picture or link that IMAGE and LINK could not read, its address holding a space: ![a](b c.png).
+UNREAD = re.compile(r"(!?)\[[^\[\]]*\]\(([^()]*)\)")
+UNREAD_TITLE = re.compile(r"""\s("[^"]*"|'[^']*')\Z""")
+# A link's text in brackets may be prose ("[1](see p. 4)"); it is taken for an address when it has a "/", starts
+# with "#" or ends in a file's extension (a dot, then a letter).
+ADDRESS_LIKE = re.compile(r"/|^#|\.[A-Za-z][A-Za-z0-9]{0,4}(?:[?#]|$)")
 STRONG_EM = re.compile(r"\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*", re.S)
 STRONG = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", re.S)
 EM = re.compile(r"(?<![\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])", re.S)
@@ -55,6 +65,11 @@ ID_SLOT = "\x02"  # stands in for a heading's id until every id in the raw HTML 
 SLOT = re.compile(ID_SLOT + r"(\d+)" + ID_SLOT)
 HARD_BREAK = re.compile(r" {2,}\n|\\\n")
 UNSAFE_SCHEME = re.compile(r"^\s*(javascript|vbscript|data)\s*:", re.I)
+# What a browser's URL parser drops before it reads a scheme: C0 controls and spaces in front, then every tab, LF and
+# CR wherever they are (so "java<tab>script:" is javascript:).
+URL_FRONT = re.compile(r"^[\x00-\x20]+")
+URL_DROPPED = re.compile(r"[\t\n\r]")
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class MarkdownError(ValueError):
@@ -71,6 +86,17 @@ class Rendered:
     more: Optional[int] = None
     links: List[Tuple[str, int]] = field(default_factory=list)
     images: List[Tuple[str, int]] = field(default_factory=list)
+
+
+def start_tags(text: str) -> Iterator[re.Match]:
+    """The start tags in HTML, comments stepped over. Group 1 is a tag's name, group 2 its attributes, which ATTR
+    reads one by one: its groups are the name, then the value in double quotes, in single quotes or bare."""
+    return (m for m in MARKUP.finditer(text) if m.group(1) is not None)
+
+
+def source_set(value: str) -> List[str]:
+    """The addresses in a srcset: each comma-separated candidate's first word."""
+    return [c.split()[0] for c in value.split(",") if c.strip()]
 
 
 def escape(text: str) -> str:
@@ -134,6 +160,8 @@ class _Renderer:
             return keep(f'<a href="{attr(href)}">{self.emphasis(label)}</a>', m.group(0))
 
         text = LINK.sub(link, text)
+        for m in UNREAD.finditer(text):
+            self.check_unread("picture" if m.group(1) else "link", plain(m.group(2)).strip(), line_of(m))
         text = self.emphasis(text)
         while TOKEN.search(text):
             text = TOKEN.sub(lambda m: stash[int(m.group(1))], text)
@@ -147,9 +175,34 @@ class _Renderer:
         return EM.sub(r"<em>\1</em>", text)
 
     @staticmethod
-    def check_url(url: str, line: int) -> None:
-        if UNSAFE_SCHEME.match(url):
-            raise MarkdownError(line, f"this address is not allowed: {url}")
+    def check_url(url: str, line: int, written: Optional[str] = None) -> None:
+        """Refuse an address a browser would run (javascript:, vbscript:) or read as inline data (data:). `url` is
+        the address as the browser has it: a raw attribute's character references already decoded (&#106; is a j),
+        a Markdown address as written (the converter escapes it, and the browser decodes it back). Its scheme is
+        read as the browser's URL parser reads it. `written` is the address as the post spells it, for the message."""
+        unsafe = UNSAFE_SCHEME.match(URL_DROPPED.sub("", URL_FRONT.sub("", url)))
+        if unsafe:
+            shown = CONTROL.sub(lambda c: repr(c.group(0))[1:-1], url if written is None else written)
+            raise MarkdownError(line, f"a {unsafe.group(1).lower()}: address is not allowed: {shown}")
+
+    @staticmethod
+    def check_unread(kind: str, address: str, line: int) -> None:
+        """Refuse a picture or link that would show as typed because of a space in its address (a Mac names a
+        screenshot "Screenshot 2026-12-05 at 10.30.12.png"), or a title after it, which the converter does not
+        read. Text in brackets that is not an address is prose, and stays text."""
+        title = UNREAD_TITLE.search(address)
+        if title and (kind == "picture" or ADDRESS_LIKE.search(address[:title.start()].rstrip())):
+            raise MarkdownError(line, f"this {kind} is not read: the build reads no title after an address; "
+                                      f"remove {title.group(1)}")
+        if not re.search(r"\s", address) or not (kind == "picture" or ADDRESS_LIKE.search(address)):
+            return
+        if address.startswith("<") and address.endswith(">"):
+            address = address[1:-1].strip()
+        # A line break inside the address is the editor's wrap: a space in the name.
+        address = " ".join(part.strip() for part in address.split("\n"))
+        fixed = re.sub(r"\s", lambda s: quote(s.group(0)), address)
+        raise MarkdownError(line, f"this {kind} is not read, since a space ends its address: write each space as "
+                                  f"%20 ({fixed}), or rename the file")
 
     # ----- blocks -----
 
@@ -187,11 +240,13 @@ class _Renderer:
     def raw_tags(self, block: str, line: int) -> None:
         """Read a raw HTML block's start tags, comments and text skipped: check their pictures' alt text, their
         addresses and their headings' levels, and keep their ids from headings. `line` is the block's first line."""
-        block = COMMENT.sub(lambda c: re.sub(r"[^\n]", " ", c.group(0)), block)
-        for tag in TAG.finditer(block):
+        for tag in start_tags(block):
             attrs = [(a.group(1).lower(), next((g for g in a.groups()[1:] if g is not None), None),
                       tag.start(2) + a.start()) for a in ATTR.finditer(tag.group(2))]
             element = tag.group(1).lower()
+            if element == "h1":
+                raise MarkdownError(line + block.count("\n", 0, tag.start()),
+                                    "a post's <h1> is its title, set in the front matter; use <h2> here")
             if RAW_HEADING.fullmatch(element):
                 self.step(int(element[1]), line + block.count("\n", 0, tag.start()), raw=True)
             if element == "img" and "alt" not in (name for name, _, _ in attrs):
@@ -209,9 +264,12 @@ class _Renderer:
                 if kind is None:
                     continue
                 n = line + block.count("\n", 0, start)
-                urls = [c.split()[0] for c in value.split(",") if c.strip()] if name == "srcset" else [value]
-                for url in urls:
-                    self.check_url(url, n)
+                # Checked as the browser reads the value, character references decoded (where Python's decoding
+                # differs from a browser's in an attribute, it may refuse more, never less); reported as written,
+                # since the build decodes it when it looks for the file.
+                for url in (source_set(html.unescape(value)) if name == "srcset" else [html.unescape(value)]):
+                    self.check_url(url, n, value)
+                for url in (source_set(value) if name == "srcset" else [value]):
                     (self.links if kind == "link" else self.images).append((url, n))
 
     def raw_block(self, lines: List[Tuple[int, str]], i: int) -> Tuple[str, int]:

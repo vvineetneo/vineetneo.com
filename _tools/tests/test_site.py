@@ -1081,7 +1081,6 @@ class Accessibility(Site):
         self.assertNotIn("#nav [aria-current]{color", css)
 
 
-
 class LocalFiles(Site):
     """What git leaves out of the public repository, and the build's local files: a post's own .md that git
     ignores, editors' leftovers, the teasers in _tools/out/ and the Mac's AppleDouble sidecars."""
@@ -1291,6 +1290,50 @@ class LocalFiles(Site):
         self.assertEqual(self.run_cli()[0], 0)
         self.assertEqual(sorted(p.name for p in self.teasers().iterdir()),
                          ["._newer-substack.html", "._older-substack.html", "newer-substack.html"])
+
+
+class ReadAsABrowserReadsIt(Site):
+    """A post's addresses and tags are read as a browser reads them, by the build's checks and by the feed alike."""
+
+    def test_an_encoded_script_address_is_named_on_its_line(self):
+        self.write("a", post(body='Intro.\n\n<p><a href="java&#9;script:alert(1)">x</a></p>'))
+        self.assertEqual(self.problems(),
+                         "a.md: line 9: a javascript: address is not allowed: java&#9;script:alert(1)")
+
+    def test_a_picture_named_with_spaces_says_how_to_write_it(self):
+        name = "Screenshot 2026-12-05 at 10.30.12.png"
+        self.asset("a", name, png(400, 300))
+        self.write("a", post(body=f"Intro.\n\n![The shed at dusk]({name})"))
+        self.assertEqual(self.problems(),
+                         "a.md: line 9: this picture is not read, since a space ends its address: write each space "
+                         "as %20 (Screenshot%202026-12-05%20at%2010.30.12.png), or rename the file")
+        self.write("a", post(body="Intro.\n\n![The shed at dusk](Screenshot%202026-12-05%20at%2010.30.12.png)"))
+        page = build(self.root).files["blog/a/index.html"].decode()
+        self.assertIn('<img src="Screenshot%202026-12-05%20at%2010.30.12.png" alt="The shed at dusk" '
+                      'width="400" height="300">', page)
+
+    def test_the_feed_makes_absolute_every_address_the_build_checked(self):
+        """The feed and the teaser read tags with the build's own scanner, so a tag a browser follows is never
+        checked as a link and left relative in the feed (or the reverse)."""
+        for name in ("m.png", "n.png", "w.png", "v.png"):
+            self.asset("a", name, png(10, 10))
+        self.write("a", post(body='<div><img src="m.png"alt="m"></div>\n\n'
+                                  "<div><a title=it's href=\"n.png\">n</a></div>\n\n"
+                                  '<p><img alt="<!--" src="w.png"><span title="-->">x</span></p>\n\n'
+                                  '<!-- <img src="old.png" alt="old"> -->\n\n'
+                                  '<figure><img src="v.png" alt="v"\n\nNext.'))
+        out = build(self.root)
+        rendered = out.posts[0].rendered
+        checked = [url for url, _ in rendered.images + rendered.links]
+        self.assertEqual(sorted(checked), ["m.png", "n.png", "v.png", "w.png"])
+        base = "https://vineetneo.com/blog/a/"
+        for name, text in (("feed", out.files["blog/feed.xml"].decode()), ("teaser", out.teasers["a-substack.html"].decode())):
+            for url in checked:
+                with self.subTest(name, url=url):
+                    self.assertIn(f'="{base}{url}"', text)
+                    self.assertNotIn(f'"{url}"', text)
+            with self.subTest(name, comment=True):
+                self.assertIn('<!-- <img src="old.png" alt="old"> -->', text)
 
 
 if __name__ == "__main__":

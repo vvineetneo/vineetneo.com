@@ -425,5 +425,157 @@ class Accessibility(unittest.TestCase):
         render('<p>Write <code>&lt;h4&gt;</code> for a small heading.</p>\n\n## Two')
 
 
+class RawH1(unittest.TestCase):
+    """The post's title is its only h1: a raw <h1> is refused as a # is."""
+
+    def test_a_raw_h1_is_refused(self):
+        for text, line in (("Intro.\n\n<h1>A second title</h1>", 3),
+                           ("## Two\n\n<div>\n<p>x</p>\n<H1 class=big>Big</H1>\n</div>", 5),
+                           ("Intro.\n\n> <h1>Quoted</h1>", 3),
+                           ("<section><h2>A</h2><h1>B</h1></section>", 1)):
+            with self.subTest(text=text):
+                with self.assertRaises(MarkdownError) as caught:
+                    render(text)
+                self.assertEqual(caught.exception.line, line)
+                self.assertIn("title", caught.exception.message)
+                self.assertIn("use <h2> here", caught.exception.message)
+
+    def test_an_h1_written_as_code_or_commented_out_is_not_a_heading(self):
+        for text in ("<!-- <h1>Old title</h1> -->\n\nText.", "<p>Write <code>&lt;h1&gt;</code> for a title.</p>",
+                     "```html\n<h1>x</h1>\n```", "Use `<h1>` once.", "A <h1> in prose is text.",
+                     '<p><span title="<h1>">x</span></p>'):
+            with self.subTest(text=text):
+                render(text)
+
+
+class AddressesAsABrowserReadsThem(unittest.TestCase):
+    """A raw HTML address is checked as a browser reads it: character references decoded, then tab, LF and CR
+    removed anywhere and C0 controls and spaces in front, as its URL parser does."""
+
+    SPELLINGS = ("&#106;avascript:alert(1)", "&#x6A;avascript:alert(1)", "&#0000106;avascript:alert(1)",
+                 "java&#9;script:alert(1)", "java&Tab;script:alert(1)", "java&NewLine;script:alert(1)",
+                 "java\tscript:alert(1)", "java\nscript:alert(1)", "javascript&colon;alert(1)",
+                 "&#32;javascript:alert(1)", "\x1f javascript:alert(1)", " \t\njavascript:alert(1)",
+                 "JaVa&#83;cript:alert(1)", "&#118;bscript:x", "&#100;ata:text/html,x")
+
+    def test_an_encoded_or_split_scheme_is_refused(self):
+        for value in self.SPELLINGS:
+            for tag in (f'<p><a href="{value}">x</a></p>', f"<p><a href='{value}'>x</a></p>",
+                        f'<figure><img src="{value}" alt="x"></figure>', f'<video poster="{value}"></video>'):
+                with self.subTest(tag=tag), self.assertRaises(MarkdownError):
+                    render(tag)
+
+    def test_an_encoded_scheme_in_a_srcset_is_refused(self):
+        for value in ('a.png 1x, &#100;ata:image/png,x 2x', 'a.png 1x&#44; data:image/png,x 2x'):
+            with self.subTest(value=value), self.assertRaises(MarkdownError):
+                render(f'<picture><source srcset="{value}"><img src="a.png" alt="a"></picture>')
+
+    def test_the_error_names_the_address_as_written_on_its_line(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render('Intro.\n\n<p>\n<a href="&#106;avascript:alert(1)">x</a>\n</p>')
+        self.assertEqual(caught.exception.line, 4)
+        self.assertIn("&#106;avascript:alert(1)", caught.exception.message)
+        self.assertIn("javascript:", caught.exception.message)
+        with self.assertRaises(MarkdownError) as caught:
+            render('<p><a href="java\nscript:alert(1)">x</a></p>')
+        self.assertNotIn("\n", str(caught.exception))
+
+    def test_markdown_addresses_go_through_the_same_check(self):
+        for text in ("[x](\x03javascript:alert(1))", "![x](\x1fdata:image/png,x)", "[x](\x0e\x0fvbscript:y)"):
+            with self.subTest(text=text), self.assertRaises(MarkdownError):
+                render(text)
+
+    def test_ordinary_addresses_still_build(self):
+        out = render('<p><a href="https://example.com/?q=java&amp;script=1">a</a> <a href="javascript-tips/">b</a> '
+                     '<a href="notes/javascript:x">c</a> <a href="&#47;blog&#47;">d</a></p>\n\n'
+                     '<figure><img src="data-chart.png" alt="x" srcset="data-chart.png 1x, data-2x.png 2x"></figure>'
+                     "\n\n[e](javascript-tips/) ![f](data-chart.png)")
+        self.assertEqual(out.links, [("https://example.com/?q=java&amp;script=1", 1), ("javascript-tips/", 1),
+                                     ("notes/javascript:x", 1), ("&#47;blog&#47;", 1), ("javascript-tips/", 5)])
+        self.assertEqual(out.images, [("data-chart.png", 3), ("data-chart.png", 3), ("data-2x.png", 3),
+                                      ("data-chart.png", 5)])
+
+
+class SpacesInAddresses(unittest.TestCase):
+    """A Markdown address ends at a space, so a picture or link with one is not read; the build says so, and how
+    to write it, rather than show the text as typed."""
+
+    SHOT = "Screenshot%202026-12-05%20at%2010.30.12.png"
+
+    def error(self, text):
+        with self.assertRaises(MarkdownError) as caught:
+            render(text)
+        return caught.exception
+
+    def test_a_picture_with_a_space_in_its_address_is_an_error(self):
+        error = self.error("Intro.\n\n![The shed at dusk](Screenshot 2026-12-05 at 10.30.12.png)")
+        self.assertEqual(error.line, 3)
+        self.assertIn("%20", error.message)
+        self.assertIn(self.SHOT, error.message)
+        self.assertIn("rename", error.message)
+
+    def test_a_link_with_a_space_in_its_address_is_an_error(self):
+        for text, fixed in (("See [the report](My Report.pdf).", "My%20Report.pdf"),
+                            ("See [the post](/blog/my post/).", "/blog/my%20post/"),
+                            ("See [the site](https://example.com/a page).", "https://example.com/a%20page"),
+                            ("[![A shot](my shot.png)](https://example.com/)", "my%20shot.png")):
+            with self.subTest(text=text):
+                self.assertIn(fixed, self.error(text).message)
+        self.assertIn("link", self.error("See [the report](My Report.pdf).").message)
+        self.assertIn("picture", self.error("[![A shot](my shot.png)](https://example.com/)").message)
+
+    def test_the_error_is_on_the_line_the_picture_starts(self):
+        self.assertEqual(self.error("Words\nand ![a shot](my shot.png) here.").line, 2)
+        error = self.error("Words.\n\n![a shot](Screenshot 2026-12-05\nat 10.30.12.png)")
+        self.assertEqual(error.line, 3)
+        self.assertIn(self.SHOT, error.message)
+
+    def test_a_narrow_space_is_encoded_as_itself(self):
+        """macOS writes a narrow no-break space before AM or PM in a screenshot's name."""
+        self.assertIn("10.30.12%E2%80%AFAM.png", self.error("![a shot](Screenshot at 10.30.12 AM.png)").message)
+
+    def test_a_title_after_the_address_is_named(self):
+        for text in ('![The shed](shed.png "At dusk")', "[the site](https://example.com/ 'Example')"):
+            with self.subTest(text=text):
+                message = self.error(text).message
+                self.assertIn("title", message)
+                self.assertNotIn("%20", message)
+
+    def test_an_address_written_with_percent_20_is_read(self):
+        self.assertEqual(html(f"![The shed]({self.SHOT})"), f'<p><img src="{self.SHOT}" alt="The shed"></p>')
+
+    def test_prose_with_brackets_is_text(self):
+        for text in ("He wrote [sic] (twice).", "[1](see p. 4)", "a [b](c d) e", "Prices [in INR](approx, 2026).",
+                     "Use [brackets](like this) for asides.", "[x](i.e. this one)", "[a](see fig. 3.2)",
+                     "Write `![a shot](my shot.png)` for a picture.", "[x]( )", "[a] (b c.png)"):
+            with self.subTest(text=text):
+                self.assertNotIn("<a", html(text))
+                self.assertNotIn("<img", html(text))
+
+    def test_a_long_or_unclosed_address_is_fast(self):
+        import time
+        start = time.perf_counter()
+        render("[a](" + "word " * 20000)
+        render("![a](" * 3000 + "x y")
+        for text in ("![a](a" + " " * 20000 + "b)", "![a](a" + " " * 20000 + '"t")'):
+            with self.assertRaises(MarkdownError):
+                render(text)
+        self.assertLess(time.perf_counter() - start, 1.0)
+
+
+class TagsInOnePass(unittest.TestCase):
+    """Comments and tags are read in one pass from the left, as a browser's tokenizer reads them."""
+
+    def test_a_comment_opener_inside_a_quoted_value_hides_nothing(self):
+        out = render('<p><img alt="<!--" src="w.png"><span title="-->">x</span></p>')
+        self.assertEqual(out.images, [("w.png", 1)])
+        with self.assertRaises(MarkdownError):
+            render('<p><a title="<!--" href="javascript:alert(1)">x</a><span title="-->">y</span></p>')
+
+    def test_a_tag_after_a_comment_holding_a_tag_is_read(self):
+        out = render('<div><!-- <a href="old/"> --><a href="new/">n</a><!-- x > y --><img src="a.png" alt="a"></div>')
+        self.assertEqual((out.links, out.images), ([("new/", 1)], [("a.png", 1)]))
+
+
 if __name__ == "__main__":
     unittest.main()

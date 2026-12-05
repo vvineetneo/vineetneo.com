@@ -13,18 +13,12 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from urllib.parse import quote, urljoin
 
 from . import config
+from .markdown import ATTR, RAW_URL_KINDS, start_tags
 from .posts import Post
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")
-# A whole start tag, stepping over quoted attribute values. Escaped text (code, prose) never holds a literal "<".
-TAG = re.compile(r"""<[A-Za-z][^\s/>]*(?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*/?>""")
-TAG_NAME = re.compile(r"<([A-Za-z][^\s/>]*)")
-# One attribute of a start tag, with or without a value; a value in double quotes, in single quotes or bare. A bare
-# value runs to whitespace or ">", as a browser reads it ("href=p?a=b" is one value).
-ATTRIBUTE = re.compile(r"""(\s+([^\s"'>/=]+)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))|\s+[^\s"'>/=]+""")
-URL_ATTRS = {"src", "href", "poster", "xlink:href"}
 # Tags whose href may be a link to a section of the post ("#notes"): the feed and the teaser point it at the post.
 # Anywhere else ("<use href=#icon>" in an SVG) a fragment names something in the same document, so it stays.
 LINK_TAGS = {"a", "area"}
@@ -84,9 +78,10 @@ def json_ld(data: dict) -> str:
 
 def absolutize(fragment: str, base: str) -> str:
     """Make every relative src, href, poster and srcset inside the fragment's tags absolute, for the feed and the
-    teaser, quoted or not; a link to a section ("#notes") becomes the post's address with it. Each tag is read
-    attribute by attribute, so a value ("alt='src=x'") is never taken for an attribute. Text, code samples
-    included, is left exactly as written."""
+    teaser, quoted or not; a link to a section ("#notes") becomes the post's address with it. Tags are read with
+    the build's own scanner (markdown.start_tags), so the feed fixes exactly the addresses the build checked, and
+    each tag attribute by attribute, so a value ("alt='src=x'") is never taken for an attribute. Text, code samples
+    and comments included, is left exactly as written."""
     def absolute(url: str, link: bool) -> Optional[str]:
         """The absolute address, or None when the value is left as written."""
         url = url.strip()
@@ -102,30 +97,25 @@ def absolutize(fragment: str, base: str) -> str:
                 candidates.append(" ".join([absolute(bits[0], False) or bits[0]] + bits[1:]))
         return ", ".join(candidates)
 
-    def fix(tag: str) -> str:
-        name = TAG_NAME.match(tag)
-        link = name.group(1).lower() in LINK_TAGS
-        out, pos = [tag[:name.end()]], name.end()
-        while True:
-            a = ATTRIBUTE.match(tag, pos)
-            if not a:
-                break
-            pos = a.end()
-            key = (a.group(2) or "").lower()
-            raw = next((v for v in a.group(3, 4, 5) if v is not None), None)
-            if raw is None or (key not in URL_ATTRS and key != "srcset"):
-                out.append(a.group(0))
+    out, done = [], 0
+    for tag in start_tags(fragment):
+        link = tag.group(1).lower() in LINK_TAGS
+        for a in ATTR.finditer(fragment, tag.start(2), tag.end(2)):
+            key = a.group(1).lower()
+            group = next((g for g in (2, 3, 4) if a.group(g) is not None), None)
+            if group is None or key not in RAW_URL_KINDS:
                 continue
-            value = html.unescape(raw)
+            value = html.unescape(a.group(group))
             fixed = source_set(value) if key == "srcset" else absolute(value, link and key == "href")
             if fixed is None:
-                out.append(a.group(0))
                 continue
-            quote = "'" if a.group(4) is not None else '"'
-            out.append(a.group(1) + quote + attr(fixed) + quote)
-        return "".join(out) + tag[pos:]
-
-    return TAG.sub(lambda t: fix(t.group(0)), fragment)
+            start, end = a.span(group)
+            if group != 4:  # the value's quotes go with it
+                start, end = start - 1, end + 1
+            mark = "'" if group == 3 else '"'
+            out.append(fragment[done:start] + mark + attr(fixed) + mark)
+            done = end
+    return "".join(out) + fragment[done:]
 
 
 def image_url(post: Post) -> str:
