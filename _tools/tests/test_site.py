@@ -472,7 +472,7 @@ class ReviewFixes(Site):
         self.assertEqual(page.count('width="800" height="600"'), 2)
 
     def test_names_github_pages_will_not_publish(self):
-        for name in ("_DSC0042.JPG", "#draft.png", "copy.png~"):
+        for name in ("_DSC0042.JPG", "#draft.png", "~draft.png"):  # copy.png~ is an editor's backup: skipped
             with self.subTest(name=name):
                 self.write("a", post())
                 shutil.rmtree(self.root / "_blog" / "a", ignore_errors=True)
@@ -1154,6 +1154,38 @@ class LocalFiles(Site):
         self.assertEqual(code, 0, err)
         self.assertTrue((self.root / "blog" / "x-post" / "index.html").is_file())
         self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_leftovers_in_a_post_folder_are_skipped_as_git_skips_them(self):
+        """An editor leaves its backup, auto-save or lock beside a picture too; git ignores them, so the build skips
+        them there as it does at the top of _blog/, rather than asking for a rename."""
+        self.git("init", "-q")
+        shutil.copyfile(self.REPOSITORY / ".gitignore", self.root / ".gitignore")
+        self.write("x-post", post(body="![A card](card.png)"))
+        self.asset("x-post", "card.png", png(40, 30))
+        for name in ("card.png~", "#diagram.svg#", "~$notes.docx", "caption.html~"):
+            self.asset("x-post", name, b"x")
+        added = self.git("add", "--dry-run", "--", "_blog/").splitlines()
+        self.assertEqual(added, ["add '_blog/x-post.md'", "add '_blog/x-post/card.png'"])
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(sorted(os.listdir(self.root / "blog" / "x-post")), ["card.png", "index.html"])
+
+    def test_a_name_the_build_would_skip_but_git_would_commit_stops_the_build(self):
+        """Only editors' own leftovers are git-ignored: a private draft named #idea.md, ~idea.md or .idea.md would
+        be committed to the public repository by git add _blog/, so the build stops on it rather than skip it."""
+        self.git("init", "-q")
+        shutil.copyfile(self.REPOSITORY / ".gitignore", self.root / ".gitignore")
+        self.write("x-post", post())
+        for name in ("#private-idea.md", "~private-idea.md", ".private-idea.md"):
+            with self.subTest(name=name):
+                self.write(name[:-3], post(title="Not for anyone yet"))
+                self.assertIn(f"_blog/{name}", self.git("add", "--dry-run", "--", "_blog/"))
+                found = self.problems()
+                self.assertIn(name, found)
+                (self.root / "_blog" / name).unlink()
+        (self.root / "_blog" / ".gitignore").write_text("scratch-*.md\n")
+        (self.root / "_blog" / ".obsidian").mkdir()
+        build(self.root)
 
     def test_nothing_the_repository_tracks_is_ignored(self):
         ignored = subprocess.run(["git", "ls-files", "-ci", "--exclude-standard"], cwd=self.REPOSITORY,

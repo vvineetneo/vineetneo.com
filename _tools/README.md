@@ -14,9 +14,10 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 1. Write `_blog/<slug>.md`. The file name is the address: `_blog/mint-clove.md` becomes
    `vineetneo.com/blog/mint-clove/`. Use lowercase letters, digits and hyphens, and `.md` in lower case. Save it
    as UTF-8 (any code editor does; in TextEdit, Format > Make Plain Text first). Only posts, their folders and
-   `README.md` go in `_blog/`: anything else there stops the build. Names starting with `.`, `#` or `~`, or ending
-   in `~`, are skipped: editors leave those (Emacs's `#x.md#`, `.#x.md` and `x.md~`, Office's `~$x`), and
-   git ignores these leftovers, so `git add _blog/` leaves them out.
+   `README.md` go in `_blog/`: anything else there stops the build. What editors and the Mac leave beside a file is
+   skipped, here and in a post's folder (Emacs's `#x.md#`, `.#x.md` and `x.md~`, Office's `~$x`, Finder's
+   `.DS_Store` and `._x`), and git ignores it, so `git add _blog/` leaves it out. No other name hides a file from
+   git: a post named `.x.md`, `#x.md` or `~x.md` stops the build, since git would commit it to the public repository.
    Start it with front matter:
 
    ```

@@ -30,6 +30,12 @@ def clutter(name: str) -> bool:
     return name in IGNORED_FILES or name.startswith("._")
 
 
+def leftover(name: str) -> bool:
+    """True for what an editor leaves beside a file, never the site's, and what .gitignore ignores: Emacs's x~
+    backup, #x# auto-save and .#x lock, and Office's ~$x lock."""
+    return name.endswith("~") or (len(name) > 1 and name[0] == name[-1] == "#") or name.startswith((".#", "~$"))
+
+
 class BuildError(Exception):
     def __init__(self, problems: List[str]):
         super().__init__("\n".join(problems))
@@ -208,7 +214,7 @@ def _assets(folder: Path, problems: List[str]) -> List[str]:
             dirs.remove(name)  # os.walk lists a linked folder; never enter it
         for name in linked + names:
             path = base / name
-            if name in IGNORED_FILES or name.startswith("."):
+            if clutter(name) or leftover(name) or name.startswith("."):
                 continue
             rel = nfc(path.relative_to(folder).as_posix())
             if path.is_symlink():
@@ -232,10 +238,16 @@ def load_posts(root: Path, drafts: bool = False) -> List[Post]:
     stems = set()
     for path in sorted(source.iterdir()):
         name = path.name
-        if name[:1] in ".#~" or name.endswith("~") or name in IGNORED_FILES:
-            # What editors and the Mac leave beside a file, never a post: Finder's ._x.md, Emacs's .#x.md lock,
-            # #x.md# auto-save and x.md~ backup, Office's ~$x, .DS_Store. GitHub Pages never publishes them either.
+        if clutter(name) or leftover(name):
+            # What editors and the Mac leave beside a file, never a post, and git ignores: Finder's ._x.md and
+            # .DS_Store, Emacs's .#x.md lock, #x.md# auto-save and x.md~ backup, Office's ~$x.
             continue
+        if name.startswith("."):
+            if name.lower().endswith(".md"):
+                problems.append(f"{config.SOURCE_DIR}/{name}: a name starting with . is hidden only in Finder: git "
+                                f"commits it like any other, and the repository is public; rename it, or move it "
+                                f"out of the repository")
+            continue  # a folder or a setting of the writer's own: .gitignore, .obsidian
         is_dir = path.is_dir() and not path.is_symlink()
         if not is_dir and path.suffix.lower() == ".md":
             stems.add(path.stem)
