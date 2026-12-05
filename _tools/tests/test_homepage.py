@@ -309,6 +309,17 @@ class Focus(unittest.TestCase):
         order = [s for _, selectors, _ in css_rules(stylesheet()) for s in selectors]
         self.assertGreater(order.index("a:focus-visible"), order.index("a:visited"), "a:visited's colour would win")
 
+    def test_forced_colours_keep_a_solid_ring_and_the_underline(self):
+        """In forced colours (Windows High Contrast) the pink fill becomes the system background, which left a focused
+        text link only the 1px dotted ring, and no underline: weaker than the browser's own ring (measured in Chrome,
+        'AMOS Aerospace' changed 242 pixels on focus, against 530 with the browser's ring). There the ring is 2px solid,
+        in the system's colour, and the underline stays."""
+        forced = "@media(forced-colors:active)"
+        self.assertEqual(rule("a:focus-visible", forced), {"outline": "2pxsolid", "text-decoration": "underline"})
+        order = [(m, s) for m, selectors, _ in css_rules(stylesheet()) for s in selectors]
+        self.assertGreater(order.index((forced, "a:focus-visible")), order.index((None, "a:focus-visible")),
+                           "the plain rule would win")
+
     def test_a_picture_link_gets_a_ring_not_a_fill(self):
         """Links that hold a picture drop the pink fill on hover; under keyboard focus they drop it too and get a solid
         ring around the picture. Every class of link that holds a picture is in both rules."""

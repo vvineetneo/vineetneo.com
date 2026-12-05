@@ -1153,6 +1153,21 @@ class Accessibility(Site):
                 self.assertIn(focus, page)
                 self.assertIn(picture, page)
 
+    def test_forced_colours_keep_a_solid_ring_and_the_underline(self):
+        """In forced colours (Windows High Contrast) the pink fill becomes the system background, which left a focused
+        link, a linked picture or a code block only a 1px dotted ring, and a link no underline: weaker than the
+        browser's own ring (measured in Chrome on a post, the site name changed 178 pixels on focus, against 712 with
+        the browser's ring). There every ring is 2px solid, in the system's colour, and a link keeps its underline."""
+        css = self.css("page.css")
+        forced = ("@media(forced-colors:active){a:focus-visible{outline:2px solid;text-decoration:underline}"
+                  ".post a:focus-visible img,.post pre:focus-visible{outline:2px solid}}")
+        self.assertIn(forced, css.splitlines())
+        for ring in ("a:focus-visible{", ".post a:focus-visible img{", ".post pre:focus-visible{"):
+            self.assertLess(css.index(ring), css.index(forced), f"{ring} comes later and would win")
+        for path, page in self.pages().items():
+            with self.subTest(path):
+                self.assertIn(forced, page)
+
     def test_a_linked_picture_in_a_post_is_a_block_image_inside_the_link(self):
         """The case the picture's ring is for: Markdown's [![alt](pic)](url) gives <a><img></a>."""
         self.write("linked", post(body="[![A drone](pic.png)](https://example.com/)"))
