@@ -16,7 +16,7 @@ from blog import config  # noqa: E402
 from blog.cli import main  # noqa: E402
 from blog.pages import ICON_LINKS  # noqa: E402
 from blog.posts import BuildError  # noqa: E402
-from blog.site import build  # noqa: E402
+from blog.site import build, case_clashes  # noqa: E402
 from test_images import png  # noqa: E402
 
 try:
@@ -568,6 +568,31 @@ class FileNames(Site):
         self.assertEqual(code, 0, err)
         code, text, _ = self.run_cli()
         self.assertIn("0 files written, 0 removed", text)
+
+
+class OutputNames(Site):
+    """Two outputs whose names differ only in case are one file on a Mac and two on the live site."""
+
+    def test_a_post_file_named_index_html_in_any_case(self):
+        for name in ("index.html", "Index.html", "INDEX.HTML"):
+            with self.subTest(name=name):
+                self.write("exhibit", post(body=f"[the table]({name})"))
+                shutil.rmtree(self.root / "_blog" / "exhibit", ignore_errors=True)
+                self.asset("exhibit", name, b"<!doctype html><p>exhibit</p>")
+                self.assertIn(f"_blog/exhibit/{name}: that name is the post's own page", self.problems())
+
+    def test_the_build_writes_nothing_and_check_fails_for_it(self):
+        self.write("exhibit", post(body="[the table](Index.html)"))
+        self.asset("exhibit", "Index.html", b"<!doctype html><p>exhibit</p>")
+        self.assertEqual(self.run_cli()[0], 1)
+        self.assertFalse((self.root / "blog").exists())
+        self.assertEqual(self.run_cli("--check")[0], 1)
+
+    def test_names_that_differ_only_in_case(self):
+        self.assertEqual(case_clashes(["blog/a/x.png", "blog/a/X.png", "blog/b/x.png", "blog/a/sub/Y.png",
+                                       "blog/a/Sub/y.png"]),
+                         [["blog/a/Sub/y.png", "blog/a/sub/Y.png"], ["blog/a/X.png", "blog/a/x.png"]])
+        self.assertEqual(case_clashes(["blog/a/x.png", "blog/b/x.png"]), [])
 
 
 if __name__ == "__main__":

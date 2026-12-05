@@ -9,7 +9,7 @@ import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import unquote, urljoin, urlsplit
 
 from . import config, pages
@@ -127,16 +127,19 @@ def build(root: Path, drafts: bool = False) -> Outputs:
     files: Dict[str, bytes] = {}
     problems: List[str] = []
 
+    sources: Dict[str, str] = {}
     for post in posts:
         for asset in post.assets:
-            if asset == "index.html":
-                problems.append(f"{config.SOURCE_DIR}/{post.slug}/index.html: that name is the post's own page")
+            source = f"{config.SOURCE_DIR}/{post.slug}/{asset}"
+            if asset.lower() == "index.html":  # a Mac keeps Index.html and index.html as one file
+                problems.append(f"{source}: that name is the post's own page")
                 continue
             if not publishable(asset):
-                problems.append(f"{config.SOURCE_DIR}/{post.slug}/{asset}: GitHub Pages will not publish a name "
-                                f"starting with _ . # or ~; rename it")
+                problems.append(f"{source}: GitHub Pages will not publish a name starting with _ . # or ~; rename it")
                 continue
-            files[f"{config.OUTPUT_DIR}/{post.slug}/{asset}"] = (root / config.SOURCE_DIR / post.slug / asset).read_bytes()
+            output = f"{config.OUTPUT_DIR}/{post.slug}/{asset}"
+            files[output] = (root / source).read_bytes()
+            sources[output] = source
 
     bodies: Dict[str, str] = {}
     for post in posts:
@@ -149,6 +152,10 @@ def build(root: Path, drafts: bool = False) -> Outputs:
         share = _local_file(post, root, post.image) if post.image else root / config.DEFAULT_IMAGE.lstrip("/")
         files[f"{config.OUTPUT_DIR}/{post.slug}/index.html"] = pages.post_page(
             post, bodies[post.slug], image_size(share) if share else None).encode()
+
+    for group in case_clashes(files):
+        problems.append(" and ".join(sources.get(path, path) for path in group) +
+                        ": the names differ only in case, and a Mac keeps them as one file; rename one")
 
     published = _Published(root)
     for post in posts:
@@ -179,6 +186,14 @@ def build(root: Path, drafts: bool = False) -> Outputs:
 
     teasers = {f"{post.slug}-substack.html": pages.teaser(post).encode() for post in posts}
     return Outputs(files=files, teasers=teasers, posts=posts)
+
+
+def case_clashes(paths: Iterable[str]) -> List[List[str]]:
+    """Groups of paths that differ only in case: two files on the live site, one on a Mac's disk."""
+    groups: Dict[str, List[str]] = {}
+    for path in paths:
+        groups.setdefault(nfc(path).lower(), []).append(path)
+    return sorted(sorted(group) for group in groups.values() if len(group) > 1)
 
 
 def owned_files(root: Path) -> Set[str]:

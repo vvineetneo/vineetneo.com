@@ -34,7 +34,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 2. Pictures go in `_blog/<slug>/` (`_blog/mint-clove/jars.jpg`, written `![Four jars of beads](jars.jpg)`).
    Every picture needs its alt text. Site-wide pictures can be linked from `/img/`. Name files without a leading
    `_`, `.`, `#` or `~` (cameras write `_DSC0042.JPG`: rename it), since GitHub Pages won't publish those, and write
-   names in their exact case: the live site is case-sensitive even though a Mac is not. Copy a picture in, never
+   names in their exact case: the live site is case-sensitive even though a Mac is not. No file in the folder may be
+   called `index.html`, in any case: that is the post's own page. Copy a picture in, never
    link it (`ln -s`): git commits only the link, so the build refuses one.
 
 3. Build and look:
