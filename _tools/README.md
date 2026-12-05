@@ -65,7 +65,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    then open `http://localhost:8765/blog/`. The build stops, and writes nothing, if anything is wrong: a missing
    field, a description or title too long, a link or picture that points at nothing, a link to a section a post or
    the homepage does not have, a picture without alt text, a space in a link or picture's address, a `javascript:`
-   or `data:` address (however it is spelled), a `#` heading or an `<h1>`, a heading that skips a level.
+   or `data:` address (however it is spelled), a `#` heading or an `<h1>`, a heading that skips a level, a quote
+   in an HTML tag (`alt="…`) or a comment (`<!--`) that never closes.
 
 4. Commit and push: `_blog/`, `blog/`, `index.html`, `404.html`, `sitemap.xml`, `robots.txt`, and any new picture
    in `img/`. (The first post changes `404.html` and `index.html` too: both get the nav.)
