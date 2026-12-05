@@ -90,8 +90,10 @@ entirely: anything put there by hand is removed.
 grid row) is saved at 384 pixels wide: twice its 168px cell, and enough for the widest phones. One that opens big when
 clicked keeps its full size, since the enlarged view shows every pixel.
 
-The large photos also have a `.webp` copy beside them, served through `<picture>` with the JPEG as the fallback and
-made with `cwebp -q 82 -m 6 -sharp_yuv -metadata none` (`brew install webp`; only for this, the build needs nothing
-installed). The quality is the lowest that looks the same as the JPEG: 82 for most, 84 for the concert, 88 for the
-grainy airframe. A photo whose copy would save little (`me-now.jpg`) has none. Replace a photo and its copy together:
-`_tools/tests/test_homepage.py` fails when a copy's pixel size differs from its JPEG's, or when it is no lighter.
+The large photos and the tweets also have a `.webp` copy beside them, served through `<picture>` with the JPEG or PNG
+as the fallback. The photos' copies are made with `cwebp -q 82 -m 6 -sharp_yuv -metadata none` (`brew install webp`;
+it is only for this, the build needs nothing installed), at the lowest quality that looks the same as the JPEG: 82 for
+most, 84 for the concert, 88 for the grainy airframe. A photo whose copy would save little (`me-now.jpg`) has none.
+The tweets' copies are lossless (`cwebp -lossless -z 9 -metadata none`), the same pixels as the PNG. Replace a picture
+and its copy together: `_tools/tests/test_homepage.py` fails when a copy's pixel size differs from its fallback's, or
+when it is no lighter.
