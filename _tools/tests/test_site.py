@@ -1467,5 +1467,26 @@ class Unreadable(Site):
         self.assertEqual(self.problems(), "index.html: line 13: the file is not saved as UTF-8; save it again as UTF-8")
 
 
+    def test_a_pipe_or_a_device_named_as_a_picture_is_never_read(self):
+        """The build measures a picture before it checks the address; a pipe would block it for good, and a device
+        such as /dev/zero would be read without end. Run in a child process, so a hang fails rather than blocks."""
+        os.mkfifo(self.root / "img" / "pipe.png")
+        (self.root / "img" / "zero.png").symlink_to("/dev/zero")
+        self.write("a", post(extra="image: /img/pipe.png\n",
+                             body="![A](/img/pipe.png) ![B](/img/zero.png) ![C](/img/%2e%2e/img/pipe.png)"))
+        script = ("import sys; sys.path.insert(0, sys.argv[1]); from blog.cli import main; "
+                  "sys.exit(main([], root=sys.argv[2]))")
+        tools = str(Path(__file__).resolve().parents[1])
+        try:
+            done = subprocess.run([sys.executable, "-c", script, tools, str(self.root)], capture_output=True,
+                                  text=True, timeout=15)
+        except subprocess.TimeoutExpired:
+            self.fail("the build blocked reading a pipe or a device")
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn("the image /img/pipe.png points at nothing", done.stderr)
+        self.assertIn("the image /img/%2e%2e/img/pipe.png points at nothing", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

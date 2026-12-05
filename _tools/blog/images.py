@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import stat
 import struct
 from pathlib import Path
 from typing import Optional, Tuple
@@ -11,8 +13,11 @@ SOF = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0
 
 
 def image_size(path: Path) -> Optional[Tuple[int, int]]:
-    """(width, height) for a PNG, GIF, JPEG or WebP file; None for anything else or a broken file."""
+    """(width, height) for a PNG, GIF, JPEG or WebP file; None for anything else or a broken file. Only a regular
+    file is read: a pipe would block the build for good, and a device such as /dev/zero never ends."""
     try:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return None
         data = Path(path).read_bytes()
     except OSError:
         return None

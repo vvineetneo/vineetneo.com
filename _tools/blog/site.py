@@ -133,8 +133,8 @@ def first_link(root: Path, rel: str) -> Optional[str]:
 def _local_file(post: Post, root: Path, src: str) -> Optional[Path]:
     """The file on disk behind an image: a post's pictures are read from _blog/, never from the built blog/."""
     site_path = _site_path(post, src)
-    if site_path is None:
-        return None
+    if site_path is None or ".." in PurePosixPath(site_path).parts:
+        return None  # an encoded "%2e%2e" survives urljoin, and would lead out of the folder, even the repository
     prefix = f"/{config.OUTPUT_DIR}/"
     if site_path.startswith(prefix):
         slug, _, rest = site_path[len(prefix):].partition("/")
