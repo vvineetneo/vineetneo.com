@@ -199,9 +199,10 @@ I love Diet Coke.
     d.addEventListener('close', function () { box.innerHTML = ''; zoomed = false; show(); });
   }
 
-  /* the pointer: a drone that chases your mouse, banks into turns and leaves a light trail. It flies for a pointer that
-     hovers, and stands down for reduced motion and in forced colours (high contrast), where the system's pointer is the
-     one to keep. It follows each of these as it changes, and hides the system's pointer only once it can draw. */
+  /* the pointer: a drone that chases your mouse or pen, banks into turns and leaves a light trail. It flies for a
+     pointer that hovers, and stands down for reduced motion and in forced colours (high contrast), where the system's
+     pointer is the one to keep. It follows each of these as it changes, and hides the system's pointer only once it
+     can draw. */
   var fine = matchMedia('(hover: hover) and (pointer: fine)');
   var calm = matchMedia('(prefers-reduced-motion: reduce)');
   var forced = matchMedia('(forced-colors: active)');
@@ -211,7 +212,7 @@ I love Diet Coke.
   var listen = function () {
     addEventListener('resize', size);
     addEventListener('pointermove', function (e) {
-      if (!flying || (e.pointerType && e.pointerType !== 'mouse')) return;
+      if (!flying || e.pointerType === 'touch') return; /* a mouse or a pen; a finger has no pointer to replace */
       mx = e.clientX; my = e.clientY;
       if (!live) { if (x < -100) { x = mx + 22; y = my + 24; } live = true; drone.style.opacity = dot.style.opacity = 1; }
       dot.style.transform = 'translate(' + mx + 'px,' + my + 'px)';

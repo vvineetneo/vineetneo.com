@@ -157,7 +157,7 @@ class Homepage(unittest.TestCase):
 
 
 class Pointer(unittest.TestCase):
-    """The drone stands in for the system's pointer only where it can: a pointer that hovers, a canvas to draw on, and
+    """The drone stands in for the system's pointer only where it can: a mouse or a pen, a canvas to draw on, and
     neither forced colours nor reduced motion. Its behaviour in a browser was measured over CDP; these check the code
     that gives it."""
 
@@ -188,6 +188,11 @@ class Pointer(unittest.TestCase):
             self.assertIn(f"matchMedia('{query}')", code)
         self.assertNotRegex(code, r"matchMedia\('[^']*'\)\.matches", "a preference read once at load")
         self.assertIn("'change'", code)
+
+    def test_a_pen_moves_the_drone_and_only_touch_is_ignored(self):
+        """With the system pointer hidden, a pen that the drone ignores leaves no pointer at all. A finger has no
+        hovering pointer to replace, so touch is the one kind left out."""
+        self.assertEqual(re.findall(r"pointerType\s*([!=]==?)\s*'(\w+)'", script()), [("===", "touch")])
 
 
 if __name__ == "__main__":
