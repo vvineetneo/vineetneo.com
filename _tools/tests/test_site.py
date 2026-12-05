@@ -358,6 +358,16 @@ class Teasers(Site):
         self.assertIn("<p>One.</p>", teaser)
         self.assertNotIn("Two.", teaser)
 
+    def test_a_photo_fits_the_column(self):
+        """A phone photo is 3024 pixels wide: shown at that size, it ran the teaser sideways past the window (measured
+        in Chrome at 1280px, the page was 4368px wide), so copying everything under the box meant a long sideways
+        drag. The picture keeps its file; only the page shows it at the column's width."""
+        self.write("a", post(body="One.\n\n![A shed](shed.png)\n\nTwo."))
+        self.asset("a", "shed.png", png(3024, 4032))
+        teaser = build(self.root).teasers["a-substack.html"].decode()
+        style = re.search(r"<style>(.*?)</style>", teaser, re.S).group(1)
+        self.assertIn("img{max-width:100%;height:auto}", style)
+
 
 class Cli(Site):
     def test_build_then_check(self):
