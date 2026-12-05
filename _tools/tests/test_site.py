@@ -850,6 +850,66 @@ class WhatGitCommits(Site):
         self.assertIn("/img/Kid.png points at nothing", err)
         self.assertIn("git mv -- img/kid.png img/Kid.png", err)
 
+    def run_moves_back(self, err):
+        """Run the mv commands the build printed, as the writer would paste them."""
+        commands = [line.strip() for line in err.splitlines() if line.strip().startswith("mv ")]
+        self.assertTrue(commands, err)
+        for command in commands:
+            subprocess.run(command, shell=True, cwd=self.root, check=True, capture_output=True)
+        return commands
+
+    def test_a_post_saved_as_md_in_capitals_is_not_told_to_git_mv(self):
+        self.case_insensitive()
+        self.write("x-post", post())
+        self.assertEqual(self.run_cli()[0], 0)
+        self.commit()
+        (self.root / "_blog" / "x-post.md").rename(self.root / "_blog" / "x-post.MD")
+        for args in ((), ("--check",)):
+            code, _, err = self.run_cli(*args)
+            self.assertEqual(code, 1)
+            self.assertIn("_blog/x-post.MD: name it x-post.md", err)
+            self.assertNotIn("git mv", err)
+
+    def test_a_site_picture_renamed_in_case_on_disk_is_renamed_back_first(self):
+        self.case_insensitive()
+        self.commit()
+        (self.root / "img" / "kid.png").rename(self.root / "img" / "Kid.png")
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("mv -- img/Kid.png img/kid.png", err)
+        self.assertIn("git mv -- img/kid.png img/Kid.png", err)
+        self.assertLess(err.index("mv -- img/Kid.png"), err.index("git mv"))
+        self.run_moves_back(err)
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 0, err)
+        self.assertIn("kid.png", os.listdir(self.root / "img"))
+        self.assertIn("img/kid.png", self.tracked())
+
+    def test_a_folder_renamed_in_case_is_renamed_back_once(self):
+        self.case_insensitive()
+        self.commit()
+        (self.root / "img").rename(self.root / "IMG")
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertEqual(self.run_moves_back(err), ["mv -- IMG img"])
+        self.assertEqual(self.run_cli("--check")[0], 0)
+        self.assertIn("img", os.listdir(self.root))
+
+    def test_a_built_file_renamed_by_hand_is_rebuilt_not_git_moved(self):
+        self.case_insensitive()
+        self.write("jars", post(body="![four jars](Jars.png)"))
+        self.asset("jars", "Jars.png", png(40, 30))
+        self.assertEqual(self.run_cli()[0], 0)
+        self.commit()
+        (self.root / "blog" / "jars" / "Jars.png").rename(self.root / "blog" / "jars" / "jars.png")
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("would write blog/jars/Jars.png", err)
+        self.assertNotIn("git mv", err)
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
     def test_names_with_spaces_and_quotes_are_quoted_for_the_shell(self):
         self.case_insensitive()
         self.asset("jars", "Four jar's.png", png(40, 30))

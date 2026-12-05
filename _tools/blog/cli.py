@@ -38,11 +38,50 @@ def _changed(root: Path, files: Dict[str, bytes], links: Collection[str]) -> Lis
                   if linked(path) or not exact_file(root, path) or (root / path).read_bytes() != data)
 
 
-def _report_case(renames: List[Tuple[str, str]], err) -> None:
-    print("git still has these files in their old case (on a Mac it misses a rename that changes only case), so the "
-          "live site, which is case-sensitive, would not find them. Run, then commit:", file=err)
+def _moves_back(renames: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+    """The renames that give each file git's case again, a folder before what is in it, each said once."""
+    moves: List[Tuple[str, str]] = []
     for old, new in renames:
-        print(f"  git mv -- {shlex.quote(old)} {shlex.quote(new)}", file=err)
+        old_parts, new_parts = old.split("/"), new.split("/")
+        for number, (was, now) in enumerate(zip(old_parts, new_parts)):
+            move = ("/".join(old_parts[:number] + [now]), "/".join(old_parts[:number + 1]))
+            if was != now and move not in moves:
+                moves.append(move)
+    return moves
+
+
+def _report_case(renames: List[Tuple[str, str]], err, built: Optional[Collection[str]]) -> bool:
+    """Say how to make git and the disk agree on each name's case. True when there was anything to say.
+
+    `built` is the files this build writes, or None when it stopped. In blog/ and _blog/ the build decides: the
+    disk's name is the one to commit when the build wrote that file or read it (a name it refused is among its own
+    problems, said above). When it stopped, those wait for a build that runs. Elsewhere either name may be the
+    one meant, so both ways are offered."""
+    ours: List[Tuple[str, str]] = []
+    others: List[Tuple[str, str]] = []
+    for old, new in renames:
+        if new.startswith(config.OUTPUT_DIR + "/"):
+            if built is not None and new in built:
+                ours.append((old, new))
+        elif new.startswith(config.SOURCE_DIR + "/"):
+            if built is not None:  # a build that ran accepted every file in _blog/ under its name on disk
+                ours.append((old, new))
+        else:
+            others.append((old, new))
+    if ours:
+        print("git still has these files in their old case (on a Mac it misses a rename that changes only case), so "
+              "the live site, which is case-sensitive, would not find them. Run, then commit:", file=err)
+        for old, new in ours:
+            print(f"  git mv -- {shlex.quote(old)} {shlex.quote(new)}", file=err)
+    if others:
+        print("git and the disk spell these names in a different case (on a Mac git misses a rename that changes "
+              "only case), and the live site has git's. Either give them git's case again:", file=err)
+        for now, was in _moves_back(others):
+            print(f"  mv -- {shlex.quote(now)} {shlex.quote(was)}", file=err)
+        print("or keep the new case: make every page that links them use it, then run, and commit:", file=err)
+        for old, new in others:
+            print(f"  git mv -- {shlex.quote(old)} {shlex.quote(new)}", file=err)
+    return bool(ours or others)
 
 
 def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None, err=None) -> int:
@@ -60,9 +99,7 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
         print("The build stopped; nothing was written:", file=err)
         for problem in error.problems:
             print("  " + problem, file=err)
-        renames = case_renames(root)  # often the reason a link points at nothing
-        if renames:
-            _report_case(renames, err)
+        _report_case(case_renames(root), err, None)  # a name outside blog/ is often why a link points at nothing
         return 1
 
     owned = owned_files(root)
@@ -72,16 +109,14 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
     changed = _changed(root, result.files, links)
 
     if args.check:
-        renames = case_renames(root)
         if changed or stale:
             print("Out of date; run python3 _tools/build.py:", file=err)
             for path in changed:
                 print("  would write " + path, file=err)
             for path in stale:
                 print(("  would remove the link " if path in links else "  would remove ") + path, file=err)
-        if renames:
-            _report_case(renames, err)
-        if changed or stale or renames:
+        renamed = _report_case(case_renames(root), err, result.files)
+        if changed or stale or renamed:
             return 1
         print(f"Up to date ({len(result.posts)} posts).", file=out)
         return 0
@@ -113,8 +148,6 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
         print("This build has drafts in it: do not commit it. Run python3 _tools/build.py before committing.", file=out)
     for post in result.posts:
         print(f"  {post.path}  teaser: {config.TEASER_DIR}/{post.slug}-substack.html", file=out)
-    renames = case_renames(root)  # after writing: the build itself may have changed a name's case
-    if renames:
-        _report_case(renames, err)
+    if _report_case(case_renames(root), err, result.files):  # after writing: the build may have changed a case
         return 1
     return 0

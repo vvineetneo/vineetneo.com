@@ -39,6 +39,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    the folder may be called `index.html`, in any case: that is the post's own page. Copy a picture in, never link it (`ln -s`): git
    commits only the link, so the build refuses one. If you change only the case of a name git already has
    (`Jars.jpg` to `jars.jpg`), git on a Mac does not notice: the build then fails and prints the `git mv` to run.
+   For a file outside the blog, such as one in `img/`, it prints both ways: the `mv` that puts the old case back,
+   or, once every page links the new name, the `git mv`.
 
 3. Build and look:
 
