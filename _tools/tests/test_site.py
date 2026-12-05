@@ -522,5 +522,67 @@ class ReviewFixes(Site):
         self.assertEqual(self.run_cli("--check")[0], 0)
 
 
+from blog.pages import absolutize  # noqa: E402
+
+
+class FeedAddresses(Site):
+    """The feed and the Substack teaser are read away from the site, so every address in them is absolute."""
+
+    BASE = "https://vineetneo.com/blog/a/"
+
+    def built(self, body):
+        self.write("a", post(body=body))
+        out = build(self.root)
+        return (out.files["blog/a/index.html"].decode(), out.files["blog/feed.xml"].decode(),
+                out.teasers["a-substack.html"].decode())
+
+    def test_unquoted_addresses_become_absolute(self):
+        self.asset("a", "pic.jpg", png(10, 10))
+        page, feed, teaser = self.built(
+            '<figure><img src=pic.jpg alt="unquoted" srcset=pic.jpg></figure>\n\n'
+            '<figure><a href=pic.jpg?v=2 title=x>full size</a></figure>\n\n'
+            '<video poster=pic.jpg src=pic.jpg></video>')
+        pic = self.BASE + "pic.jpg"
+        for name, text in (("feed", feed), ("teaser", teaser)):
+            with self.subTest(name):
+                self.assertIn(f'<img src="{pic}" alt="unquoted" srcset="{pic}">', text)
+                self.assertIn(f'<a href="{pic}?v=2" title=x>full size</a>', text)
+                self.assertIn(f'<video poster="{pic}" src="{pic}"></video>', text)
+                self.assertNotIn("=pic.jpg", text)
+        self.assertIn("<img src=pic.jpg alt=", page)
+
+    def test_absolutize_reads_unquoted_values_whole(self):
+        self.assertEqual(absolutize('<img src=chart.png alt=x><a href=p?a=b&amp;c=d>y</a>', self.BASE),
+                         f'<img src="{self.BASE}chart.png" alt=x><a href="{self.BASE}p?a=b&amp;c=d">y</a>')
+        self.assertEqual(absolutize("<img src=chart.png/>", self.BASE), f'<img src="{self.BASE}chart.png/">')
+
+    def test_attribute_values_are_not_read_as_attributes(self):
+        for tag in ('<img alt="set src=x here" src="pic.png">', "<img alt='say src=\"x\"' src=pic.png>",
+                    '<a title="href=x" href=p.html>'):
+            with self.subTest(tag):
+                fixed = absolutize(tag, self.BASE)
+                self.assertEqual(fixed.count(self.BASE), 1, fixed)
+                self.assertEqual(fixed.replace(self.BASE, ""), tag.replace("=pic.png", '="pic.png"')
+                                 .replace("=p.html", '="p.html"'))
+
+    def test_absolute_addresses_are_left_alone(self):
+        for tag in ('<a href=https://x.com/a>', '<img src="//cdn.example/p.png">', "<a href='mailto:a@b.c'>"):
+            with self.subTest(tag):
+                self.assertEqual(absolutize(tag, self.BASE), tag)
+
+    def test_section_links_point_at_the_post(self):
+        page, feed, teaser = self.built("See [the notes](#notes) below.\n\nTwo.\n\nThree.\n\nFour.\n\n## Notes\n\nText.")
+        self.assertNotIn('id="notes"', teaser)
+        for name, text in (("feed", feed), ("teaser", teaser)):
+            with self.subTest(name):
+                self.assertIn(f'<a href="{self.BASE}#notes">the notes</a>', text)
+        self.assertIn('<a href="#notes">the notes</a>', page)
+
+    def test_fragments_outside_links_stay_in_the_document(self):
+        svg = '<svg><use href="#icon"></use><use xlink:href="#icon"></use></svg>'
+        self.assertEqual(absolutize(svg, self.BASE), svg)
+        self.assertEqual(absolutize('<area href="#x">', self.BASE), f'<area href="{self.BASE}#x">')
+
+
 if __name__ == "__main__":
     unittest.main()
