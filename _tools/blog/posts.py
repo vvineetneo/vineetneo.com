@@ -98,7 +98,7 @@ def _value(raw: str) -> str:
 
 
 def _date(name: str, raw: str, problems: List[str]) -> Optional[datetime.date]:
-    if not DATE.match(raw):
+    if not DATE.fullmatch(raw):
         problems.append(f"{name} must be written YYYY-MM-DD, as 2026-12-05 (it is {raw!r})")
         return None
     try:
@@ -114,7 +114,7 @@ def load_post(path: Path) -> Post:
     name = path.name
     problems: List[str] = []
     slug = path.stem
-    if not SLUG.match(slug):
+    if not SLUG.fullmatch(slug):  # match() would let a name end in a newline: $ matches before one
         problems.append("the file name is the post's address: use lowercase letters, digits and single hyphens, "
                         "as mint-clove-saunf.md")
 

@@ -111,7 +111,7 @@ class Checks(Base):
         load_post(self.write("x.md", GOOD.replace("Mint, clove, saunf, paan", title)))
 
     def test_bad_slug(self):
-        for name in ("Mint.md", "mint_clove.md", "-mint.md", "mint--clove.md"):
+        for name in ("Mint.md", "mint_clove.md", "-mint.md", "mint--clove.md", "mint\n.md"):
             self.assertIn("file name", self.problems(name, GOOD), name)
 
     def test_bad_draft_value(self):
