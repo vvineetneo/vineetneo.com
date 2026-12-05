@@ -61,9 +61,9 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    ```
 
    then open `http://localhost:8765/blog/`. The build stops, and writes nothing, if anything is wrong: a missing
-   field, a description or title too long, a link or picture that points at nothing, a picture without alt text, a
-   space in a link or picture's address, a `javascript:` or `data:` address (however it is spelled), a `#` heading
-   or an `<h1>`, a heading that skips a level.
+   field, a description or title too long, a link or picture that points at nothing, a link to a section a post or
+   the homepage does not have, a picture without alt text, a space in a link or picture's address, a `javascript:`
+   or `data:` address (however it is spelled), a `#` heading or an `<h1>`, a heading that skips a level.
 
 4. Commit and push: `_blog/`, `blog/`, `index.html`, `404.html`, `sitemap.xml`, `robots.txt`, and any new picture
    in `img/`. (The first post changes `404.html` and `index.html` too: both get the nav.)
@@ -86,6 +86,7 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 | `## Heading` (to `####`) | a heading (the post's title is its only `#`, and its only `<h1>` in raw HTML too, so the first is `##`; go one level deeper at a time, counting any `<h2>` to `<h6>` in raw HTML) |
 | `**bold**`, `*italic*`, `` `code` `` | bold, italic, code |
 | `[text](https://…)`, `[text](/blog/other-post/)` | a link |
+| `[text](#the-roof)`, `[text](/blog/other-post/#the-roof)` | a link to a section: `## The roof` is `#the-roof`, the heading in lower case with each run of other characters (an accent too) a hyphen, so `## Q&A: what's next?` is `#q-a-what-s-next`, and a second `## The roof` is `#the-roof-2` |
 | `![what it shows](picture.jpg)` | a picture, sized from the file |
 | `> quote` | a quote |
 | `- item`, `1. item` | lists |

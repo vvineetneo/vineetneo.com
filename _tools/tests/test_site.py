@@ -1600,5 +1600,30 @@ class Messages(Site):
         self.assertIn("Built 2 posts: 4 files written, 0 removed.", self.run_cli()[1])
 
 
+
+class Sections(Site):
+    """A link to a section of a post, or of the homepage, is checked against the ids that page has."""
+
+    SHED = "## The roof\n\nText.\n\n## What we fixed first\n\n## The fuse\n\n## The parts list\n"
+
+    def test_a_link_to_a_section_that_is_not_there_names_the_sections(self):
+        self.write("the-tin-shed", post(body=self.SHED))
+        self.write("paan", post(body="[the fuse](/blog/the-tin-shed/#fuse), [the roof](../the-tin-shed/#the-roof), "
+                                     "[below](#qa-whats-next) and [home](/#say-hello).\n\n## Q&A: what's next?"))
+        self.assertEqual(self.problems().splitlines(), [
+            "paan.md: line 7: the link /blog/the-tin-shed/#fuse points at a section that post does not have (its "
+            "sections: the-roof, what-we-fixed-first, the-fuse, the-parts-list)",
+            "paan.md: line 7: the link #qa-whats-next points at a section this post does not have (its sections: "
+            "q-a-what-s-next)",
+            "paan.md: line 7: the link /#say-hello points at a section the homepage does not have"])
+
+    def test_links_to_sections_that_are_there_build(self):
+        self.write("the-tin-shed", post(body=self.SHED + '\n<div id="wiring">x</div>'))
+        self.write("paan", post(body="[a](/blog/the-tin-shed/#the-fuse) [b](../the-tin-shed/#wiring) [c](#notes) "
+                                     "[d](#top) [e](/#page) [f](/blog/the-tin-shed/#) [g](#Caf%C3%A9)\n\n"
+                                     "## Notes\n\n<p id=\"Café\">x</p>"))
+        build(self.root)
+
+
 if __name__ == "__main__":
     unittest.main()

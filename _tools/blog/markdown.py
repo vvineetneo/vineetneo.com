@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass, field
-from typing import Iterator, List, Optional, Tuple
+from typing import Iterator, List, Optional, Set, Tuple
 from urllib.parse import quote
 
 RESERVED_IDS = {"page", "nav"}
@@ -87,6 +87,8 @@ class Rendered:
     links: List[Tuple[str, int]] = field(default_factory=list)
     images: List[Tuple[str, int]] = field(default_factory=list)
     files: List[Tuple[str, int]] = field(default_factory=list)  # what a raw tag other than <img> loads: a video
+    ids: Set[str] = field(default_factory=set)  # every id on the post's page: its headings', its raw HTML's
+    sections: List[str] = field(default_factory=list)  # the headings' ids, in order
 
 
 def start_tags(text: str) -> Iterator[re.Match]:
@@ -465,4 +467,5 @@ def render(text: str) -> Rendered:
     # Headings take their ids last, so they avoid every id in the post's raw HTML, above them or below.
     ids = [renderer.heading_id(inner) for inner in renderer.headings]
     blocks = [SLOT.sub(lambda m: ids[int(m.group(1))], block) for block in blocks]
-    return Rendered("\n".join(blocks), blocks, more, renderer.links, renderer.images, renderer.files)
+    return Rendered("\n".join(blocks), blocks, more, renderer.links, renderer.images, renderer.files,
+                    set(renderer.ids), ids)

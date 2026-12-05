@@ -14,6 +14,7 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import unquote, urljoin, urlsplit
 
 from . import config, pages
+from .markdown import ATTR, start_tags
 from .images import has_location, image_size
 from .posts import BuildError, Post, clutter, load_posts, nfc, read_source
 
@@ -146,6 +147,17 @@ def _spelled(site_path: str, files: Dict[str, bytes], published) -> Optional[str
             if found:
                 return found
     return None
+
+
+def _ids(text: str) -> List[str]:
+    """The id of every start tag in HTML, as written."""
+    found = []
+    for tag in start_tags(text):
+        for a in ATTR.finditer(tag.group(2)):
+            value = next((g for g in a.groups()[1:] if g is not None), None)
+            if a.group(1).lower() == "id" and value is not None:
+                found.append(value)
+    return found
 
 
 def first_link(root: Path, rel: str) -> Optional[str]:
@@ -299,6 +311,37 @@ def build(root: Path, drafts: bool = False) -> Outputs:
         return (f"is {size:,} bytes; WhatsApp drops a link preview's picture over about 300 KB: save it smaller, "
                 f"about 1200 pixels wide (in Preview, Tools > Adjust Size, then File > Export, Format JPEG)")
 
+    by_slug = {post.slug: post for post in posts}
+    homepage_ids: List[Set[str]] = []
+
+    def section(post: Post, url: str) -> Optional[str]:
+        """What is wrong with a link to a section ("#the-roof") of a post or of the homepage, or None."""
+        address = html.unescape(url.strip())
+        fragment = urlsplit(address).fragment
+        if SKIP_SCHEMES.match(address) or not fragment or fragment.lower() == "top":
+            return None  # "#" and "#top" are the top of any page
+        page = post if address.startswith("#") else None
+        if page is None:
+            target = _target(_site_path(post, url), files, published)
+            if target == "index.html":
+                if not homepage_ids:
+                    text = (root / "index.html").read_bytes().decode("utf-8", "replace")
+                    homepage_ids.append({html.unescape(value) for value in _ids(text)})
+                if fragment in homepage_ids[0] or unquote(fragment) in homepage_ids[0]:
+                    return None
+                return "points at a section the homepage does not have"
+            parts = (target or "").split("/")
+            if len(parts) != 3 or parts[0] != config.OUTPUT_DIR or parts[2] != "index.html":
+                return None
+            page = by_slug.get(parts[1])
+            if page is None:
+                return None
+        if fragment in page.rendered.ids or unquote(fragment) in page.rendered.ids:
+            return None
+        whose = "this post" if page is post else "that post"
+        return (f"points at a section {whose} does not have (its sections: "
+                f"{', '.join(page.rendered.sections) or 'none'})")
+
     for post in posts:
         name = post.source.name
         refs: List[Tuple[str, int, str]] = [(u, n, "link") for u, n in post.rendered.links]
@@ -308,6 +351,8 @@ def build(root: Path, drafts: bool = False) -> Outputs:
             problem = wrong(post, url)
             if not problem and kind == "image":
                 problem = unshown(url, url in unsized[post.slug])
+            if not problem and kind == "link":
+                problem = section(post, url)
             if problem:
                 problems.append(f"{name}: line {post.body_line + line - 1}: the {kind} {url} {problem}")
         if post.image:
