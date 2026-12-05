@@ -52,7 +52,7 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 
    then open `http://localhost:8765/blog/`. The build stops, and writes nothing, if anything is wrong: a missing
    field, a description or title too long, a link or picture that points at nothing, a picture without alt text, a
-   `#` heading, a heading that skips a level.
+   `#` heading or an `<h1>`, a heading that skips a level.
 
 4. Commit and push: `_blog/`, `blog/`, `index.html`, `404.html`, `sitemap.xml`, `robots.txt`, and any new picture
    in `img/`. (The first post changes `404.html` and `index.html` too: both get the nav.)
@@ -71,7 +71,7 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 | --- | --- |
 | A blank line | a new paragraph |
 | Two spaces or `\` at the end of a line | a line break |
-| `## Heading` (to `####`) | a heading (the post's title is its only `#`, so the first is `##`; go one level deeper at a time, counting any `<h2>` to `<h6>` in raw HTML) |
+| `## Heading` (to `####`) | a heading (the post's title is its only `#`, and its only `<h1>` in raw HTML too, so the first is `##`; go one level deeper at a time, counting any `<h2>` to `<h6>` in raw HTML) |
 | `**bold**`, `*italic*`, `` `code` `` | bold, italic, code |
 | `[text](https://…)`, `[text](/blog/other-post/)` | a link |
 | `![what it shows](picture.jpg)` | a picture, sized from the file |

@@ -192,6 +192,9 @@ class _Renderer:
             attrs = [(a.group(1).lower(), next((g for g in a.groups()[1:] if g is not None), None),
                       tag.start(2) + a.start()) for a in ATTR.finditer(tag.group(2))]
             element = tag.group(1).lower()
+            if element == "h1":
+                raise MarkdownError(line + block.count("\n", 0, tag.start()),
+                                    "a post's <h1> is its title, set in the front matter; use <h2> here")
             if RAW_HEADING.fullmatch(element):
                 self.step(int(element[1]), line + block.count("\n", 0, tag.start()), raw=True)
             if element == "img" and "alt" not in (name for name, _, _ in attrs):

@@ -425,5 +425,28 @@ class Accessibility(unittest.TestCase):
         render('<p>Write <code>&lt;h4&gt;</code> for a small heading.</p>\n\n## Two')
 
 
+class RawH1(unittest.TestCase):
+    """The post's title is its only h1: a raw <h1> is refused as a # is."""
+
+    def test_a_raw_h1_is_refused(self):
+        for text, line in (("Intro.\n\n<h1>A second title</h1>", 3),
+                           ("## Two\n\n<div>\n<p>x</p>\n<H1 class=big>Big</H1>\n</div>", 5),
+                           ("Intro.\n\n> <h1>Quoted</h1>", 3),
+                           ("<section><h2>A</h2><h1>B</h1></section>", 1)):
+            with self.subTest(text=text):
+                with self.assertRaises(MarkdownError) as caught:
+                    render(text)
+                self.assertEqual(caught.exception.line, line)
+                self.assertIn("title", caught.exception.message)
+                self.assertIn("use <h2> here", caught.exception.message)
+
+    def test_an_h1_written_as_code_or_commented_out_is_not_a_heading(self):
+        for text in ("<!-- <h1>Old title</h1> -->\n\nText.", "<p>Write <code>&lt;h1&gt;</code> for a title.</p>",
+                     "```html\n<h1>x</h1>\n```", "Use `<h1>` once.", "A <h1> in prose is text.",
+                     '<p><span title="<h1>">x</span></p>'):
+            with self.subTest(text=text):
+                render(text)
+
+
 if __name__ == "__main__":
     unittest.main()
