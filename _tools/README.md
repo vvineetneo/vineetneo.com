@@ -107,7 +107,9 @@ Anything else is shown as typed.
 - `python3 _tools/build.py --drafts` builds `draft: true` posts too, marked noindex, to preview them. Don't
   commit that build: run the plain build again first.
 - `python3 _tools/build.py --check` changes nothing and fails if the built files are out of date.
-- `python3 -m unittest discover -s _tools/tests` runs the tests.
+- `/usr/bin/python3 -m unittest discover -s _tools/tests` runs the tests. Use the Mac's own Python for them:
+  Homebrew's `python3` may fail to load its XML parser, and then skips the feed and sitemap tests and still
+  ends `OK (skipped=…)`. A skipped test checked nothing.
 - `/usr/bin/python3 _tools/make_icons.py` redraws the favicons, and `/usr/bin/python3 _tools/make_share_image.py`
   the share card (below). Unlike the build, these two need Pillow, which the Mac's own `/usr/bin/python3` has.
 
