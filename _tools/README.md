@@ -36,7 +36,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    `_`, `.`, `#` or `~` (cameras write `_DSC0042.JPG`: rename it), since GitHub Pages won't publish those, and write
    names in their exact case: the live site is case-sensitive even though a Mac is not. No file in the folder may be
    called `index.html`, in any case: that is the post's own page. Copy a picture in, never link it (`ln -s`): git
-   commits only the link, so the build refuses one.
+   commits only the link, so the build refuses one. If you change only the case of a name git already has
+   (`Jars.jpg` to `jars.jpg`), git on a Mac does not notice: the build then fails and prints the `git mv` to run.
 
 3. Build and look:
 

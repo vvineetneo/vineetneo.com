@@ -732,6 +732,20 @@ class WhatGitCommits(Site):
         self.git("add", "-A")
         self.git("commit", "-q", "--no-verify", "-m", "A commit")
 
+    def tracked(self):
+        return set(self.git("ls-files", "-z").split("\0")) - {""}
+
+    def case_insensitive(self):
+        if not (self.root / "IMG" / "KID.PNG").exists():
+            self.skipTest("this disk is case-sensitive")
+
+    def run_printed(self, err):
+        """Run the git commands the build printed, as the writer would paste them."""
+        commands = [line.strip() for line in err.splitlines() if line.strip().startswith("git mv")]
+        self.assertTrue(commands, err)
+        for command in commands:
+            subprocess.run(command, shell=True, cwd=self.root, check=True, capture_output=True)
+
     def test_a_post_file_git_ignores_is_refused(self):
         (self.root / ".git" / "info" / "exclude").write_text("*.zip\n")
         self.write("kit-post", post(body="[Download the kit](kit.zip)"))
@@ -760,6 +774,68 @@ class WhatGitCommits(Site):
         folder.mkdir()
         (folder / NFD_NAME).write_bytes(png(40, 30))
         self.assertIn(f"blog/chai/{NFC_NAME}", build(self.root).files)
+
+    def test_a_case_only_rename_with_git_mv(self):
+        self.case_insensitive()
+        self.write("jars", post(body="![four jars](Jars.png)"))
+        self.asset("jars", "Jars.png", png(40, 30))
+        self.assertEqual(self.run_cli()[0], 0)
+        self.commit()
+        self.git("mv", "_blog/jars/Jars.png", "_blog/jars/jars.png")
+        self.write("jars", post(body="![four jars](jars.png)"))
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("git mv -- blog/jars/Jars.png blog/jars/jars.png", err)
+        self.assertNotIn("_blog/jars/Jars.png", err)
+        self.assertIn(b'src="jars.png"', (self.root / "blog" / "jars" / "index.html").read_bytes())
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 1)
+        self.run_printed(err)
+        self.assertEqual(self.run_cli("--check")[0], 0)
+        self.commit()
+        self.assertLessEqual({"_blog/jars/jars.png", "blog/jars/jars.png"}, self.tracked())
+        self.assertFalse({"_blog/jars/Jars.png", "blog/jars/Jars.png"} & self.tracked())
+
+    def test_a_case_only_rename_in_finder(self):
+        self.case_insensitive()
+        self.write("jars", post(body="![four jars](Jars.png)"))
+        self.asset("jars", "Jars.png", png(40, 30))
+        self.assertEqual(self.run_cli()[0], 0)
+        self.commit()
+        (self.root / "_blog" / "jars" / "Jars.png").rename(self.root / "_blog" / "jars" / "jars.png")
+        self.write("jars", post(body="![four jars](jars.png)"))
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("git mv -- _blog/jars/Jars.png _blog/jars/jars.png", err)
+        self.assertIn("git mv -- blog/jars/Jars.png blog/jars/jars.png", err)
+        self.run_printed(err)
+        self.assertEqual(self.run_cli("--check")[0], 0)
+        self.commit()
+        self.assertLessEqual({"_blog/jars/jars.png", "blog/jars/jars.png"}, self.tracked())
+        self.assertFalse({"_blog/jars/Jars.png", "blog/jars/Jars.png"} & self.tracked())
+
+    def test_a_case_only_rename_in_img_is_named_when_a_link_fails(self):
+        self.case_insensitive()
+        self.commit()
+        (self.root / "img" / "kid.png").rename(self.root / "img" / "Kid.png")
+        self.write("a", post(body="![a kid](/img/Kid.png)"))
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("/img/Kid.png points at nothing", err)
+        self.assertIn("git mv -- img/kid.png img/Kid.png", err)
+
+    def test_names_with_spaces_and_quotes_are_quoted_for_the_shell(self):
+        self.case_insensitive()
+        self.asset("jars", "Four jar's.png", png(40, 30))
+        self.write("jars", post(body="![four jars](Four%20jar's.png)"))
+        self.assertEqual(self.run_cli()[0], 0)
+        self.commit()
+        self.git("mv", "_blog/jars/Four jar's.png", "_blog/jars/four jar's.png")
+        self.write("jars", post(body="![four jars](four%20jar's.png)"))
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.run_printed(err)
+        self.assertEqual(self.run_cli("--check")[0], 0)
 
 
 if __name__ == "__main__":

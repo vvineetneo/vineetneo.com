@@ -84,7 +84,7 @@ class _Published:
 
     def ignores(self, rel: str) -> bool:
         """True when git would never commit the file at rel: it is ignored, and not tracked. (A file git tracks
-        under another case is not ignored.)"""
+        under another case is not ignored: the CLI says how to rename it in git.)"""
         if self.git is None:
             return False
         rel = nfc(rel)
@@ -240,6 +240,44 @@ def case_clashes(paths: Iterable[str]) -> List[List[str]]:
     for path in paths:
         groups.setdefault(nfc(path).lower(), []).append(path)
     return sorted(sorted(group) for group in groups.values() if len(group) > 1)
+
+
+def case_renames(root: Path) -> List[Tuple[str, str]]:
+    """(git's name, the name on disk) for each file git tracks under a name whose case differs from the file's.
+    git on a Mac (core.ignorecase) does not see a rename that changes only case, so a commit keeps the old name,
+    and the live site, which is case-sensitive, would not find the new one."""
+    tracked = git_names(root, "--cached")
+    if not tracked:
+        return []
+    listings: Dict[Path, Tuple[Set[str], Dict[str, str]]] = {}
+    renames = []
+    for name in sorted(tracked):
+        on_disk = _name_on_disk(Path(root), name, listings)
+        if on_disk is not None and on_disk != nfc(name):
+            renames.append((name, on_disk))
+    return renames
+
+
+def _name_on_disk(root: Path, rel: str, listings) -> Optional[str]:
+    """rel as the disk spells it, composed: each part matched exactly, or else ignoring case. None when there is
+    no such file."""
+    folder = root
+    found = []
+    for part in PurePosixPath(rel).parts:
+        if folder not in listings:
+            try:
+                names = [nfc(name) for name in os.listdir(folder)]
+            except OSError:
+                return None
+            listings[folder] = (set(names), {name.lower(): name for name in names})
+        exact, folded = listings[folder]
+        part = nfc(part)
+        actual = part if part in exact else folded.get(part.lower())
+        if actual is None:
+            return None
+        found.append(actual)
+        folder = folder / actual
+    return "/".join(found) if folder.is_file() else None
 
 
 def owned_files(root: Path) -> Set[str]:
