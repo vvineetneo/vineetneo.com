@@ -1,6 +1,6 @@
 """The homepage, which is written by hand: its pictures (every file is there, every <img> carries its size, the load
-hints stay where they belong), the drone that stands in for the pointer, the size of its small targets, and what a
-screen reader is told."""
+hints stay where they belong), the drone that stands in for the pointer, and the landmarks, targets and focus a visitor
+on a keyboard, a screen reader or a high-contrast theme relies on."""
 
 import re
 import sys
@@ -21,13 +21,15 @@ class Pictures(HTMLParser):
 
     def __init__(self):
         super().__init__()
-        self.images, self.zooms, self.grid_images = [], [], []
-        self._sources, self._picture, self._divs = [], False, []
+        self.images, self.zooms, self.grid_images, self.picture_links = [], [], [], set()
+        self._sources, self._picture, self._divs, self._links = [], False, [], []
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         if tag == "div":
             self._divs.append((a.get("class") or "").split())
+        if tag == "a":
+            self._links.append(tuple((a.get("class") or "").split()))
         if tag == "a" and "zoom" in (a.get("class") or "").split():
             self.zooms.append(a["href"])
         elif tag == "picture":
@@ -38,12 +40,16 @@ class Pictures(HTMLParser):
             self.images.append((a, self._sources if self._picture else []))
             if any("grid" in classes for classes in self._divs):
                 self.grid_images.append(a)
+            if self._links:
+                self.picture_links.add(self._links[-1])
 
     def handle_endtag(self, tag):
         if tag == "picture":
             self._picture, self._sources = False, []
         elif tag == "div" and self._divs:
             self._divs.pop()
+        elif tag == "a" and self._links:
+            self._links.pop()
 
 
 def homepage():
@@ -245,6 +251,28 @@ class Landmarks(unittest.TestCase):
         branch = code[code.index("d.showModal) {"):code.index("/* the pointer")]
         self.assertIn("a.setAttribute('aria-haspopup', 'dialog')", branch)
         self.assertNotIn("aria-haspopup", source().replace(code, ""))
+
+
+class Focus(unittest.TestCase):
+    def test_keyboard_focus_looks_like_hover(self):
+        """A link focused from the keyboard takes the pink hover look, with a dotted ring as browsers drew it, so
+        keyboard and mouse users see the same page (Safari draws no ring of its own on links by default)."""
+        hover, focus = rule("a:hover"), rule("a:focus-visible")
+        self.assertEqual({k: focus.get(k) for k in hover}, hover)
+        self.assertEqual(focus["outline"], "1pxdotted#111")
+        order = [s for _, selectors, _ in css_rules(stylesheet()) for s in selectors]
+        self.assertGreater(order.index("a:focus-visible"), order.index("a:visited"), "a:visited's colour would win")
+
+    def test_a_picture_link_gets_a_ring_not_a_fill(self):
+        """Links that hold a picture drop the pink fill on hover; under keyboard focus they drop it too and get a solid
+        ring around the picture. Every class of link that holds a picture is in both rules."""
+        classes = {c for link in homepage().picture_links for c in link}
+        self.assertEqual(classes, {"zoom", "shot", "tw"})
+        for c in classes:
+            self.assertEqual(rule(f"a.{c}:hover"), {"background": "none"})
+            self.assertEqual(rule(f"a.{c}:focus-visible"),
+                             {"background": "none", "outline": "2pxsolid#111", "outline-offset": "2px"})
+        self.assertTrue(all(link for link in homepage().picture_links), "a picture link with no class")
 
 
 if __name__ == "__main__":
