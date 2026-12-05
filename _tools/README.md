@@ -15,7 +15,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    `vineetneo.com/blog/mint-clove/`. Use lowercase letters, digits and hyphens, and `.md` in lower case. Save it
    as UTF-8 (any code editor does; in TextEdit, Format > Make Plain Text first). Only posts, their folders and
    `README.md` go in `_blog/`: anything else there stops the build. Names starting with `.`, `#` or `~`, or ending
-   in `~`, are skipped: editors leave those (Emacs's `#x.md#` and `x.md~`).
+   in `~`, are skipped: editors leave those (Emacs's `#x.md#`, `.#x.md` and `x.md~`, Office's `~$x`), and
+   git ignores these leftovers, so `git add _blog/` leaves them out.
    Start it with front matter:
 
    ```
@@ -56,8 +57,9 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 
 4. Commit and push: `_blog/`, `blog/`, `index.html`, `404.html`, `sitemap.xml`, `robots.txt`, and any new picture
    in `img/`. (The first post changes `404.html` and `index.html` too: both get the nav.)
-   The build only accepts links to files git will commit, so nothing in the git-ignored `archive/` folder, and a
-   file in a post's folder that git ignores stops the build (`git check-ignore -v <file>` names the rule).
+   The build only accepts links to files git will commit, so nothing in the git-ignored `archive/` folder. A post,
+   or a file in its folder, that git ignores stops the build, a draft's aside (`git check-ignore -v <file>` names the
+   rule): git would not commit it, so a build from a fresh clone would drop it from the site.
 
 5. In Google Search Console, ask Google to index the post's address.
 
@@ -97,8 +99,10 @@ Anything else is shown as typed.
 
 The build writes `404.html`, `sitemap.xml` and `robots.txt`, removes `blog/` and leaves the homepage as it is: the
 nav (`home`, `blog`) appears on every page, the homepage and the 404 page included, with the first published post.
-The build owns `blog/` entirely: anything put there by hand is removed. A symbolic link there, or where it writes
-a file such as `sitemap.xml`, is removed too and replaced by the file: the build never writes through a link.
+The build owns `blog/` entirely: anything put there by hand is removed, except what the Mac leaves there itself
+(`.DS_Store`, and on an exFAT drive a `._` file beside each file), which git ignores. A symbolic link there, or
+where it writes a file such as `sitemap.xml`, is removed too and replaced by the file: the build never writes
+through a link. The same goes for `_tools/out/` and the teasers in it; what a link points at is left alone.
 
 ## The icons, the share card and the 404 page
 

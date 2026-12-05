@@ -24,6 +24,12 @@ LINKED = ("a symbolic link; git commits the link, not the file, so the live site
 CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
 
 
+def clutter(name: str) -> bool:
+    """True for what Finder and Windows leave beside files, never the site's: .DS_Store and the like, and the
+    ._<name> sidecar in which a Mac keeps a file's extended attributes on exFAT or a network drive."""
+    return name in IGNORED_FILES or name.startswith("._")
+
+
 class BuildError(Exception):
     def __init__(self, problems: List[str]):
         super().__init__("\n".join(problems))

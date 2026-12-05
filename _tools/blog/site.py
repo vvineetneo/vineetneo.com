@@ -15,7 +15,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from . import config, pages
 from .images import image_size
-from .posts import IGNORED_FILES, BuildError, Post, load_posts, nfc
+from .posts import BuildError, Post, clutter, load_posts, nfc
 
 SKIP_SCHEMES = re.compile(r"^([a-z][a-z0-9+.-]*:|//)", re.I)
 OUR_IMG = re.compile(r'<img src="([^"]*)" alt="([^"]*)">')
@@ -91,6 +91,11 @@ class _Published:
         return rel not in self.composed and rel.lower() not in self.folded
 
 
+def _check_ignore(rel: str) -> str:
+    """The hint that names the rule git ignores a file by."""
+    return f"git check-ignore -v {shlex.quote(rel)} names the rule"
+
+
 def _target(site_path: str, files: Dict[str, bytes], published) -> Optional[str]:
     """The file a site path reaches: one this build writes, or one git will publish. None when there is none."""
     rel = site_path.lstrip("/")
@@ -158,6 +163,10 @@ def build(root: Path, drafts: bool = False) -> Outputs:
     published = _Published(root)
     sources: Dict[str, str] = {}
     for post in posts:
+        own = f"{config.SOURCE_DIR}/{post.source.name}"
+        if not post.draft and published.ignores(own):  # a draft is only ever previewed
+            problems.append(f"{own}: git ignores this file, so it would not be committed, and a build from a fresh "
+                            f"clone would unpublish the post; {_check_ignore(own)}")
         pages_named = set()
         for asset in post.assets:
             source = f"{config.SOURCE_DIR}/{post.slug}/{asset}"
@@ -172,9 +181,9 @@ def build(root: Path, drafts: bool = False) -> Outputs:
             if not publishable(asset):
                 problems.append(f"{source}: GitHub Pages will not publish a name starting with _ . # or ~; rename it")
                 continue
-            if not post.draft and published.ignores(source):  # a draft is only ever previewed
+            if not post.draft and published.ignores(source):
                 problems.append(f"{source}: git ignores this file, so it would not be published; "
-                                f"git check-ignore -v {shlex.quote(source)} names the rule")
+                                f"{_check_ignore(source)}")
                 continue
             output = f"{config.OUTPUT_DIR}/{post.slug}/{asset}"
             files[output] = (root / source).read_bytes()
@@ -287,8 +296,8 @@ def _name_on_disk(root: Path, rel: str, listings) -> Optional[str]:
 
 
 def owned_files(root: Path) -> Set[str]:
-    """Files on disk the build owns and may remove: everything under blog/, and every symbolic link there (a link
-    is listed, never followed, so the build removes it rather than writing through it)."""
+    """Files on disk the build owns and may remove: everything under blog/ but Finder's clutter, and every symbolic
+    link there (a link is listed, never followed, so the build removes it rather than writing through it)."""
     folder = Path(root) / config.OUTPUT_DIR
     if folder.is_symlink():
         return {config.OUTPUT_DIR}
@@ -299,6 +308,6 @@ def owned_files(root: Path) -> Set[str]:
         base = Path(here)
         for name in dirs + names:
             path = base / name
-            if path.is_symlink() or (name in names and name not in IGNORED_FILES and path.is_file()):
+            if path.is_symlink() or (name in names and not clutter(name) and path.is_file()):
                 found.add(nfc(path.relative_to(root).as_posix()))
     return found

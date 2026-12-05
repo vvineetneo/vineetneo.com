@@ -1,3 +1,4 @@
+import contextlib
 import html
 import io
 import json
@@ -10,6 +11,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -1077,6 +1079,218 @@ class Accessibility(Site):
         css = self.css("nav.css")
         self.assertIn("#nav strong[aria-current]{color:#111}", css)
         self.assertNotIn("#nav [aria-current]{color", css)
+
+
+
+class LocalFiles(Site):
+    """What git leaves out of the public repository, and the build's local files: a post's own .md that git
+    ignores, editors' leftovers, the teasers in _tools/out/ and the Mac's AppleDouble sidecars."""
+
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                               "-c", "commit.gpgsign=false", *args],
+                              cwd=self.root, check=True, capture_output=True, text=True).stdout
+
+    def test_a_published_post_git_ignores_is_refused(self):
+        self.git("init", "-q")
+        (self.root / ".git" / "info" / "exclude").write_text("/_blog/secret-*.md\n")
+        self.write("secret-plan", post())
+        found = self.problems()
+        self.assertIn("_blog/secret-plan.md: git ignores this file", found)
+        self.assertIn("git check-ignore -v _blog/secret-plan.md", found)
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertFalse((self.root / "blog").exists())
+
+    def test_a_draft_git_ignores_still_previews(self):
+        self.git("init", "-q")
+        (self.root / ".git" / "info" / "exclude").write_text("/_blog/secret-*.md\n")
+        self.write("secret-plan", post(extra="draft: true\n"))
+        build(self.root)
+        self.assertIn("blog/secret-plan/index.html", build(self.root, drafts=True).files)
+
+    def test_an_ignored_post_git_already_tracks_is_fine(self):
+        self.git("init", "-q")
+        self.write("tracked", post())
+        self.git("add", "_blog/tracked.md")
+        (self.root / ".git" / "info" / "exclude").write_text("*.md\n")
+        self.assertIn("blog/tracked/index.html", build(self.root).files)
+
+    REPOSITORY = Path(__file__).resolve().parents[2]
+    LEFTOVERS = ("x-post.md~", "#x-post.md#", ".#x-post.md", "~$x-post.md")  # Emacs's three, Office's lock
+
+    def with_the_repositorys_gitignore(self):
+        self.git("init", "-q")
+        shutil.copyfile(self.REPOSITORY / ".gitignore", self.root / ".gitignore")
+        self.write("x-post", post())
+        for name in self.LEFTOVERS:
+            path = self.root / "_blog" / name
+            if name.startswith(".#"):
+                path.symlink_to("writer@mac.local.4242:1764900000")  # Emacs's lock is a dangling link
+            else:
+                path.write_text(post(), encoding="utf-8")
+
+    def test_git_add_leaves_editors_leftovers_out(self):
+        self.with_the_repositorys_gitignore()
+        added = self.git("add", "--dry-run", "--", "_blog/").splitlines()
+        self.assertEqual(added, ["add '_blog/x-post.md'"])
+
+    def test_the_build_still_publishes_the_post_beside_its_leftovers(self):
+        self.with_the_repositorys_gitignore()
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertTrue((self.root / "blog" / "x-post" / "index.html").is_file())
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_nothing_the_repository_tracks_is_ignored(self):
+        ignored = subprocess.run(["git", "ls-files", "-ci", "--exclude-standard"], cwd=self.REPOSITORY,
+                                 capture_output=True, text=True, check=True).stdout
+        self.assertEqual(ignored, "")
+
+    def outside(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        return Path(folder.name)
+
+    def teasers(self):
+        return self.root / config.TEASER_DIR
+
+    def test_a_teaser_that_is_a_link_is_replaced_never_written_through(self):
+        notes = self.outside() / "notes.html"
+        notes.write_text("my own notes")
+        stale = self.outside() / "kept.html"
+        stale.write_text("kept")
+        self.three_posts()
+        self.teasers().mkdir(parents=True)
+        (self.teasers() / "newer-substack.html").symlink_to(notes)
+        (self.teasers() / "gone-substack.html").symlink_to(stale)
+        nowhere = self.outside() / "nowhere.html"
+        (self.teasers() / "older-substack.html").symlink_to(nowhere)  # a dangling link: writing would create it
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertFalse(os.path.lexists(nowhere))
+        self.assertTrue((self.teasers() / "older-substack.html").is_file())
+        self.assertEqual(notes.read_text(), "my own notes")
+        self.assertEqual(stale.read_text(), "kept")
+        teaser = self.teasers() / "newer-substack.html"
+        self.assertFalse(teaser.is_symlink())
+        self.assertIn(b"A newer post", teaser.read_bytes())
+        self.assertFalse(os.path.lexists(self.teasers() / "gone-substack.html"))
+
+    def test_a_teaser_folder_that_is_a_link_is_replaced_and_what_it_points_at_kept(self):
+        outside = self.outside()
+        (outside / "old-substack.html").write_text("an old teaser of mine")
+        self.three_posts()
+        self.teasers().parent.mkdir()
+        self.teasers().symlink_to(outside)
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertFalse(self.teasers().is_symlink())
+        self.assertTrue((self.teasers() / "newer-substack.html").is_file())
+        self.assertEqual(sorted(p.name for p in outside.iterdir()), ["old-substack.html"])
+
+    def test_with_no_posts_a_linked_teaser_folder_is_removed_and_nothing_it_holds(self):
+        outside = self.outside()
+        (outside / "old-substack.html").write_text("an old teaser of mine")
+        self.teasers().parent.mkdir()
+        self.teasers().symlink_to(outside)
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertFalse(os.path.lexists(self.teasers()))
+        self.assertTrue((outside / "old-substack.html").is_file())
+
+    APPLE_DOUBLE = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        "  # what a Mac writes beside a file on exFAT
+
+    def sidecars(self, *paths):
+        for path in paths:
+            (self.root / path).write_bytes(self.APPLE_DOUBLE)
+
+    def test_appledouble_sidecars_in_blog_are_left_alone(self):
+        """On exFAT a Mac keeps a written file's extended attributes in ._<name> beside it."""
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.sidecars("blog/._index.html", "blog/._feed.xml", "blog/._newer", "blog/newer/._index.html")
+        code, _, err = self.run_cli("--check")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertTrue((self.root / "blog" / "newer" / "._index.html").exists())
+
+    def test_a_folder_left_with_only_sidecars_is_removed(self):
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.sidecars("blog/older/._index.html")
+        (self.root / "_blog" / "older.md").unlink()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertFalse((self.root / "blog" / "older").exists())
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_git_add_leaves_sidecars_out(self):
+        self.git("init", "-q")
+        shutil.copyfile(self.REPOSITORY / ".gitignore", self.root / ".gitignore")
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.sidecars("._index.html", "._404.html", "blog/._index.html", "blog/newer/._index.html",
+                      "_blog/._newer.md", "img/._kid.png")
+        added = self.git("add", "--dry-run", "--", ".").splitlines()
+        self.assertTrue(added)
+        self.assertEqual([line for line in added if "/._" in line or "'._" in line], [])
+
+    @contextlib.contextmanager
+    def exfat(self):
+        """A Mac on exFAT, as measured on a disk image: removing a file removes its ._ sidecar too, and a folder
+        lists a sidecar after its file."""
+        real_unlink, real_iterdir, real_glob = Path.unlink, Path.iterdir, Path.glob
+
+        def unlink(path, missing_ok=False):
+            real_unlink(path, missing_ok=missing_ok)
+            sidecar = path.with_name("._" + path.name)
+            if os.path.lexists(sidecar):
+                real_unlink(sidecar)
+
+        def listed(paths):
+            return iter(sorted(paths, key=lambda path: (path.name.startswith("._"), path.name)))
+
+        with mock.patch.object(Path, "unlink", unlink), \
+                mock.patch.object(Path, "iterdir", lambda path: listed(real_iterdir(path))), \
+                mock.patch.object(Path, "glob", lambda path, pattern: listed(real_glob(path, pattern))):
+            yield
+
+    def every_file_with_a_sidecar(self, *folders):
+        for folder in folders:
+            for here, _, names in os.walk(self.root / folder):
+                for name in names:
+                    (Path(here) / ("._" + name)).write_bytes(self.APPLE_DOUBLE)
+
+    def test_on_exfat_removing_a_post_removes_its_page_and_teaser(self):
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.every_file_with_a_sidecar(config.OUTPUT_DIR, config.TEASER_DIR)
+        (self.root / "_blog" / "older.md").unlink()
+        with self.exfat():
+            code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertFalse((self.root / "blog" / "older").exists())
+        self.assertFalse(os.path.lexists(self.teasers() / "older-substack.html"))
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_on_exfat_a_folder_of_finder_files_and_their_sidecars_is_removed(self):
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.sidecars("blog/older/.DS_Store", "blog/older/._.DS_Store")
+        (self.root / "_blog" / "older.md").unlink()
+        with self.exfat():
+            code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertFalse((self.root / "blog" / "older").exists())
+
+    def test_a_teasers_sidecar_is_left_alone(self):
+        self.three_posts()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.every_file_with_a_sidecar(config.TEASER_DIR)
+        (self.root / "_blog" / "older.md").unlink()
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertEqual(sorted(p.name for p in self.teasers().iterdir()),
+                         ["._newer-substack.html", "._older-substack.html", "newer-substack.html"])
 
 
 if __name__ == "__main__":

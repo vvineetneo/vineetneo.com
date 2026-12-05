@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Collection, Dict, List, Optional, Tuple
 
 from . import config
-from .posts import IGNORED_FILES, BuildError
+from .posts import BuildError, clutter
 from .site import build, case_renames, exact_file, first_link, owned_files
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,9 +24,9 @@ def _remove_empty_dirs(folder: Path) -> None:
     for here, _, _ in os.walk(folder, topdown=False):
         path = Path(here)
         children = list(path.iterdir())
-        if all(child.name in IGNORED_FILES and child.is_file() and not child.is_symlink() for child in children):
+        if all(clutter(child.name) and child.is_file() and not child.is_symlink() for child in children):
             for child in children:
-                child.unlink()
+                child.unlink(missing_ok=True)  # on exFAT a ._ sidecar goes with its file
             path.rmdir()
 
 
@@ -84,6 +84,23 @@ def _report_case(renames: List[Tuple[str, str]], err, built: Optional[Collection
     return bool(ours or others)
 
 
+def _write_teasers(folder: Path, teasers: Dict[str, bytes]) -> None:
+    """Write the Substack teasers and remove the old ones. As in blog/, a link is removed, never written through
+    (only the link: what it points at is left alone)."""
+    if folder.is_symlink():
+        folder.unlink()
+    if not teasers and not folder.is_dir():
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("*-substack.html"):
+        if clutter(old.name):
+            continue  # a ._ sidecar is the Mac's, and on exFAT it goes with its file
+        if old.is_symlink() or old.name not in teasers:
+            old.unlink()
+    for name, data in teasers.items():
+        (folder / name).write_bytes(data)
+
+
 def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None, err=None) -> int:
     out = out or sys.stdout
     err = err or sys.stderr
@@ -132,14 +149,7 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(result.files[path])
 
-    teasers = root / config.TEASER_DIR
-    if result.teasers or teasers.is_dir():
-        teasers.mkdir(parents=True, exist_ok=True)
-        for old in teasers.glob("*-substack.html"):
-            if old.name not in result.teasers:
-                old.unlink()
-        for name, data in result.teasers.items():
-            (teasers / name).write_bytes(data)
+    _write_teasers(root / config.TEASER_DIR, result.teasers)
 
     drafts = sum(1 for p in result.posts if p.draft)
     print(f"Built {len(result.posts) - drafts} posts" + (f" and {drafts} drafts" if drafts else "") +
