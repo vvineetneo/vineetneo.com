@@ -630,6 +630,16 @@ class Accessibility(Site):
         rule = re.search(r"#nav\{([^}]*)\}", wide).group(1)
         self.assertIn("line-height:24px", rule.split(";"))
 
+    def test_every_page_has_one_main_holding_the_h1(self):
+        for path, page in self.pages().items():
+            with self.subTest(path):
+                self.assertEqual(page.count("<main"), 1)
+                self.assertEqual(page.count("</main>"), 1)
+                main = page[page.index("<main"):page.index("</main>")]
+                self.assertIn("<h1>", main)
+                self.assertNotIn('id="nav"', main)
+                self.assertNotIn('class="site"', main)
+
     def test_a_post_marks_the_blog_link_current(self):
         pages = self.pages()
         self.assertIn('<a href="/blog/" aria-current="true">blog</a>', pages["blog/newer/index.html"])
