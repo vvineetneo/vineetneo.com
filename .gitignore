@@ -3,3 +3,8 @@
 .DS_Store
 _tools/out/
 __pycache__/
+# What editors leave beside a file: Emacs's backup, auto-save and lock, and Office's lock.
+*~
+\#*#
+.#*
+~$*

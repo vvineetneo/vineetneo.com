@@ -15,7 +15,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    `vineetneo.com/blog/mint-clove/`. Use lowercase letters, digits and hyphens, and `.md` in lower case. Save it
    as UTF-8 (any code editor does; in TextEdit, Format > Make Plain Text first). Only posts, their folders and
    `README.md` go in `_blog/`: anything else there stops the build. Names starting with `.`, `#` or `~`, or ending
-   in `~`, are skipped: editors leave those (Emacs's `#x.md#` and `x.md~`).
+   in `~`, are skipped: editors leave those (Emacs's `#x.md#`, `.#x.md` and `x.md~`, Office's `~$x`), and
+   git ignores these leftovers, so `git add _blog/` leaves them out.
    Start it with front matter:
 
    ```

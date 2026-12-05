@@ -1114,6 +1114,37 @@ class LocalFiles(Site):
         (self.root / ".git" / "info" / "exclude").write_text("*.md\n")
         self.assertIn("blog/tracked/index.html", build(self.root).files)
 
+    REPOSITORY = Path(__file__).resolve().parents[2]
+    LEFTOVERS = ("x-post.md~", "#x-post.md#", ".#x-post.md", "~$x-post.md")  # Emacs's three, Office's lock
+
+    def with_the_repositorys_gitignore(self):
+        self.git("init", "-q")
+        shutil.copyfile(self.REPOSITORY / ".gitignore", self.root / ".gitignore")
+        self.write("x-post", post())
+        for name in self.LEFTOVERS:
+            path = self.root / "_blog" / name
+            if name.startswith(".#"):
+                path.symlink_to("writer@mac.local.4242:1764900000")  # Emacs's lock is a dangling link
+            else:
+                path.write_text(post(), encoding="utf-8")
+
+    def test_git_add_leaves_editors_leftovers_out(self):
+        self.with_the_repositorys_gitignore()
+        added = self.git("add", "--dry-run", "--", "_blog/").splitlines()
+        self.assertEqual(added, ["add '_blog/x-post.md'"])
+
+    def test_the_build_still_publishes_the_post_beside_its_leftovers(self):
+        self.with_the_repositorys_gitignore()
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 0, err)
+        self.assertTrue((self.root / "blog" / "x-post" / "index.html").is_file())
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+    def test_nothing_the_repository_tracks_is_ignored(self):
+        ignored = subprocess.run(["git", "ls-files", "-ci", "--exclude-standard"], cwd=self.REPOSITORY,
+                                 capture_output=True, text=True, check=True).stdout
+        self.assertEqual(ignored, "")
+
 
 if __name__ == "__main__":
     unittest.main()
