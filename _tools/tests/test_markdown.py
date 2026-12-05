@@ -392,6 +392,38 @@ class Accessibility(unittest.TestCase):
         self.assertEqual(html("## A\n### B\n#### C\n## D\n### E"),
                          '<h2 id="a">A</h2>\n<h3 id="b">B</h3>\n<h4 id="c">C</h4>\n<h2 id="d">D</h2>\n<h3 id="e">E</h3>')
 
+    def test_a_markdown_heading_may_go_one_level_under_a_raw_one(self):
+        """A raw <h2> is a real heading on the page, so a ### under it is in order."""
+        for text in ('<h2 id="setup-steps">Setup</h2>\n\n### Details\n\nText.',
+                     '<H2>Setup</H2>\n\n### Details',
+                     '<section>\n<h2>Setup</h2>\n<p>x</p>\n</section>\n\n### Details',
+                     '## A\n\n<div><h3>B</h3><h4>C</h4></div>\n\n## D\n\n### E',
+                     '> <h2>Quoted</h2>\n\n### Details'):
+            with self.subTest(text=text):
+                render(text)
+
+    def test_a_heading_may_not_skip_a_level_under_a_raw_one(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render("<h2>A</h2>\n\n#### B")
+        self.assertEqual(caught.exception.line, 3)
+        self.assertIn("under the <h2> above, use ### here", caught.exception.message)
+
+    def test_a_raw_heading_may_not_skip_a_level(self):
+        with self.assertRaises(MarkdownError) as caught:
+            render("Intro.\n\n<h4>Four</h4>")
+        self.assertEqual(caught.exception.line, 3)
+        self.assertIn("under the post's title (its #), use <h2> here", caught.exception.message)
+        with self.assertRaises(MarkdownError) as caught:
+            render("## Two\n\n<div>\n<p>x</p>\n<h4>Four</h4>\n</div>")
+        self.assertEqual(caught.exception.line, 5)
+        self.assertIn("under the ## heading above, use <h3> here", caught.exception.message)
+        with self.assertRaises(MarkdownError):
+            render("<section><h2>A</h2><h4>B</h4></section>")
+
+    def test_a_commented_out_raw_heading_does_not_count(self):
+        render("<!-- <h4>Later</h4> -->\n\n## Two")
+        render('<p>Write <code>&lt;h4&gt;</code> for a small heading.</p>\n\n## Two')
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -61,7 +61,7 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 | --- | --- |
 | A blank line | a new paragraph |
 | Two spaces or `\` at the end of a line | a line break |
-| `## Heading` (to `####`) | a heading (the post's title is its only `#`, so the first is `##`; go one level deeper at a time) |
+| `## Heading` (to `####`) | a heading (the post's title is its only `#`, so the first is `##`; go one level deeper at a time, counting any `<h2>` to `<h6>` in raw HTML) |
 | `**bold**`, `*italic*`, `` `code` `` | bold, italic, code |
 | `[text](https://…)`, `[text](/blog/other-post/)` | a link |
 | `![what it shows](picture.jpg)` | a picture, sized from the file |

@@ -39,6 +39,7 @@ INDENTED = re.compile(r"^(\s{2,}|\t)")
 COMMENT = re.compile(r"<!--(?:-?>|.*?(?:-->|\Z))", re.S)
 ATTR = re.compile(r"""([^\s/>][^\s/>=]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*)))?""", re.A)
 TAG = re.compile(r"<([A-Za-z][^\s/>]*)((?:[\s/]|" + ATTR.pattern + r")*)(?:>|\Z)", re.A)
+RAW_HEADING = re.compile(r"h[2-6]")
 RAW_URL_KINDS = {"href": "link", "xlink:href": "link", "src": "image", "srcset": "image", "poster": "image"}
 
 URL = r"((?:[^()\s]|\([^()\s]*\))+)"
@@ -84,7 +85,8 @@ class _Renderer:
     def __init__(self):
         self.ids = set(RESERVED_IDS)
         self.headings: List[str] = []
-        self.level = 1  # the last heading's level; the post's title is its h1
+        self.level = 1  # the last heading's level, Markdown's or raw HTML's; the post's title is its h1
+        self.above = "the post's title (its #)"
         self.links: List[Tuple[str, int]] = []
         self.images: List[Tuple[str, int]] = []
 
@@ -173,14 +175,26 @@ class _Renderer:
             parts.append(text)
         return "<p>" + self.inline("\n".join(parts), lines[0][0]) + "</p>"
 
+    def step(self, level: int, line: int, raw: bool) -> None:
+        """Follow the page's outline: a heading, Markdown's or raw HTML's, may go one level deeper than the one
+        above it, and back up any number of levels."""
+        if level > self.level + 1:
+            use = f"<h{self.level + 1}>" if raw else "#" * (self.level + 1)
+            raise MarkdownError(line, f"this heading skips a level: under {self.above}, use {use} here")
+        self.level = level
+        self.above = f"the <h{level}> above" if raw else f"the {'#' * level} heading above"
+
     def raw_tags(self, block: str, line: int) -> None:
-        """Read a raw HTML block's start tags, comments and text skipped: check their pictures' alt text and their
-        addresses, and keep their ids from headings. `line` is the block's first line."""
+        """Read a raw HTML block's start tags, comments and text skipped: check their pictures' alt text, their
+        addresses and their headings' levels, and keep their ids from headings. `line` is the block's first line."""
         block = COMMENT.sub(lambda c: re.sub(r"[^\n]", " ", c.group(0)), block)
         for tag in TAG.finditer(block):
             attrs = [(a.group(1).lower(), next((g for g in a.groups()[1:] if g is not None), None),
                       tag.start(2) + a.start()) for a in ATTR.finditer(tag.group(2))]
-            if tag.group(1).lower() == "img" and "alt" not in (name for name, _, _ in attrs):
+            element = tag.group(1).lower()
+            if RAW_HEADING.fullmatch(element):
+                self.step(int(element[1]), line + block.count("\n", 0, tag.start()), raw=True)
+            if element == "img" and "alt" not in (name for name, _, _ in attrs):
                 src = next((value for name, value, _ in attrs if name == "src" and value), None)
                 what = f"the image {src}" if src else "this <img>"
                 raise MarkdownError(line + block.count("\n", 0, tag.start()),
@@ -284,11 +298,7 @@ class _Renderer:
                     raise MarkdownError(number, "a post's # heading is its title, set in the front matter; use ## here")
                 if level > 4:
                     raise MarkdownError(number, "headings go to #### at most")
-                if level > self.level + 1:
-                    above = "the post's title (its #)" if self.level == 1 else f"the {'#' * self.level} heading above"
-                    raise MarkdownError(number, f"this heading skips a level: under {above}, "
-                                                f"use {'#' * (self.level + 1)} here")
-                self.level = level
+                self.step(level, number, raw=False)
                 inner = self.inline((heading.group(2) or "").strip(), number)
                 if not inner:
                     raise MarkdownError(number, "this heading is empty")
