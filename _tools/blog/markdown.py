@@ -40,7 +40,6 @@ COMMENT = re.compile(r"<!--(?:-?>|.*?(?:-->|\Z))", re.S)
 ATTR = re.compile(r"""([^\s/>][^\s/>=]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*)))?""", re.A)
 TAG = re.compile(r"<([A-Za-z][^\s/>]*)((?:[\s/]|" + ATTR.pattern + r")*)(?:>|\Z)", re.A)
 RAW_URL_KINDS = {"href": "link", "xlink:href": "link", "src": "image", "srcset": "image", "poster": "image"}
-RAW_ID = re.compile(r"""\bid\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
 
 URL = r"((?:[^()\s]|\([^()\s]*\))+)"
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
@@ -51,6 +50,8 @@ STRONG = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", re.S)
 EM = re.compile(r"(?<![\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])", re.S)
 TOKEN = re.compile("\x00(\\d+)\x00")
 BREAK = "\x01"
+ID_SLOT = "\x02"  # stands in for a heading's id until every id in the raw HTML is known
+SLOT = re.compile(ID_SLOT + r"(\d+)" + ID_SLOT)
 HARD_BREAK = re.compile(r" {2,}\n|\\\n")
 UNSAFE_SCHEME = re.compile(r"^\s*(javascript|vbscript|data)\s*:", re.I)
 
@@ -82,6 +83,7 @@ def attr(text: str) -> str:
 class _Renderer:
     def __init__(self):
         self.ids = set(RESERVED_IDS)
+        self.headings: List[str] = []
         self.links: List[Tuple[str, int]] = []
         self.images: List[Tuple[str, int]] = []
 
@@ -171,19 +173,25 @@ class _Renderer:
         return "<p>" + self.inline("\n".join(parts), lines[0][0]) + "</p>"
 
     def raw_tags(self, block: str, line: int) -> None:
-        """Check a raw HTML block's start tags; `line` is the block's first line. Comments and text are skipped."""
+        """Read a raw HTML block's start tags, comments and text skipped: check their addresses and keep their ids
+        from headings. `line` is the block's first line."""
         block = COMMENT.sub(lambda c: re.sub(r"[^\n]", " ", c.group(0)), block)
         for tag in TAG.finditer(block):
             for a in ATTR.finditer(tag.group(2)):
                 name = a.group(1).lower()
                 value = next((g for g in a.groups()[1:] if g is not None), None)
-                if value is None or name not in RAW_URL_KINDS:
+                if value is None:
+                    continue
+                if name == "id":
+                    self.ids.add(html.unescape(value))
+                kind = RAW_URL_KINDS.get(name)
+                if kind is None:
                     continue
                 n = line + block.count("\n", 0, tag.start(2) + a.start())
                 urls = [c.split()[0] for c in value.split(",") if c.strip()] if name == "srcset" else [value]
                 for url in urls:
                     self.check_url(url, n)
-                    (self.links if RAW_URL_KINDS[name] == "link" else self.images).append((url, n))
+                    (self.links if kind == "link" else self.images).append((url, n))
 
     def raw_block(self, lines: List[Tuple[int, str]], i: int) -> Tuple[str, int]:
         """A raw HTML block from line i: to the next blank line, or past it while a comment is open. A block that
@@ -270,7 +278,8 @@ class _Renderer:
                 inner = self.inline((heading.group(2) or "").strip(), number)
                 if not inner:
                     raise MarkdownError(number, "this heading is empty")
-                out.append(f'<h{level} id="{self.heading_id(inner)}">{inner}</h{level}>')
+                out.append(f'<h{level} id="{ID_SLOT}{len(self.headings)}{ID_SLOT}">{inner}</h{level}>')
+                self.headings.append(inner)
                 i += 1
                 continue
 
@@ -357,9 +366,13 @@ class _Renderer:
 
 def render(text: str) -> Rendered:
     """Turn a post's Markdown body into HTML. Raises MarkdownError with a 1-based line number."""
-    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "").replace(BREAK, "")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    for control in ("\x00", BREAK, ID_SLOT):
+        text = text.replace(control, "")
     lines = list(enumerate(text.split("\n"), start=1))
     renderer = _Renderer()
-    renderer.ids.update(m.group(1) if m.group(1) is not None else m.group(2) for m in RAW_ID.finditer(text))
     blocks, more = renderer.blocks(lines, top=True)
+    # Headings take their ids last, so they avoid every id in the post's raw HTML, above them or below.
+    ids = [renderer.heading_id(inner) for inner in renderer.headings]
+    blocks = [SLOT.sub(lambda m: ids[int(m.group(1))], block) for block in blocks]
     return Rendered("\n".join(blocks), blocks, more, renderer.links, renderer.images)

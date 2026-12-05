@@ -335,6 +335,20 @@ class RawTags(unittest.TestCase):
         render("<div>" + "<x a=b " * 3000)
         self.assertLess(time.perf_counter() - start, 1.0)
 
+    def test_heading_ids_ignore_ids_written_only_as_code_or_text(self):
+        for text in ('Jump to [the setup](#setup).\n\n## Setup\n\n```html\n<section id="setup">\n```',
+                     '## Setup\n\nUse `<a id="setup">` for it.',
+                     '## Setup\n\nWrite id="setup" in prose.',
+                     '## Setup\n\n<div data-id="setup">x</div>',
+                     '## Setup\n\n<!-- <div id="setup"> -->'):
+            with self.subTest(text=text):
+                self.assertIn('<h2 id="setup">Setup</h2>', html(text))
+
+    def test_heading_ids_skip_every_id_in_raw_tags(self):
+        self.assertTrue(html('## Results\n\n<div id=results>x</div>').startswith('<h2 id="results-2">'))
+        self.assertTrue(html("## Note\n\n> <div id='note'>x</div>").startswith('<h2 id="note-2">'))
+        self.assertTrue(html('<p id="intro">x</p>\n\n## Intro').endswith('<h2 id="intro-2">Intro</h2>'))
+
 
 if __name__ == "__main__":
     unittest.main()
