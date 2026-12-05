@@ -16,6 +16,10 @@ from .site import build, case_renames, exact_file, first_link, owned_files
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _count(number: int, noun: str) -> str:
+    return f"{number} {noun}" + ("" if number == 1 else "s")
+
+
 def _remove_empty_dirs(folder: Path) -> None:
     """Remove folders under (and including) folder that hold nothing, or only Finder and Windows clutter. A linked
     folder is never entered."""
@@ -135,7 +139,7 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
         renamed = _report_case(case_renames(root), err, result.files)
         if changed or stale or renamed:
             return 1
-        print(f"Up to date ({len(result.posts)} posts).", file=out)
+        print(f"Up to date ({_count(len(result.posts), 'post')}).", file=out)
         return 0
 
     # Remove before writing: on a Mac's case-insensitive disk, writing photo.jpg and then removing a stale
@@ -152,8 +156,8 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None, out=None
     _write_teasers(root / config.TEASER_DIR, result.teasers)
 
     drafts = sum(1 for p in result.posts if p.draft)
-    print(f"Built {len(result.posts) - drafts} posts" + (f" and {drafts} drafts" if drafts else "") +
-          f": {len(changed)} files written, {len(stale)} removed.", file=out)
+    print(f"Built {_count(len(result.posts) - drafts, 'post')}" + (f" and {_count(drafts, 'draft')}" if drafts else "")
+          + f": {_count(len(changed), 'file')} written, {len(stale)} removed.", file=out)
     if drafts:
         print("This build has drafts in it: do not commit it. Run python3 _tools/build.py before committing.", file=out)
     for post in result.posts:

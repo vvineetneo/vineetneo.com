@@ -84,6 +84,15 @@ class _Published:
             return rel in self.git and (self.root / rel).is_file()
         return exact_file(self.root, rel)
 
+    def spelled(self, rel: str) -> Optional[str]:
+        """The file git (or, outside git, the disk) has under rel's name in another case, in its own case."""
+        if self.git is None:
+            return _name_on_disk(self.root, rel, {})
+        if not hasattr(self, "by_folded"):
+            self.by_folded = {name.lower(): name for name in self.composed}
+        found = self.by_folded.get(nfc(rel).lower())
+        return found if found and (self.root / found).is_file() else None
+
     def ignores(self, rel: str) -> bool:
         """True when git would never commit the file at rel: it is ignored, and not tracked. (A file git tracks
         under another case is not ignored: the CLI says how to rename it in git.)"""
@@ -98,8 +107,8 @@ def _check_ignore(rel: str) -> str:
     return f"git check-ignore -v {shlex.quote(rel)} names the rule"
 
 
-def _target(site_path: str, files: Dict[str, bytes], published) -> Optional[str]:
-    """The file a site path reaches: one this build writes, or one git will publish. None when there is none."""
+def _candidates(site_path: str) -> List[str]:
+    """The files a site path may reach, in the order a server tries them."""
     rel = site_path.lstrip("/")
     if not rel:
         candidates = ["index.html"]
@@ -107,9 +116,13 @@ def _target(site_path: str, files: Dict[str, bytes], published) -> Optional[str]
         candidates = [rel + "index.html"]
     else:
         candidates = [rel, rel + "/index.html"]
+    return [str(PurePosixPath(candidate)) for candidate in candidates]
+
+
+def _target(site_path: str, files: Dict[str, bytes], published) -> Optional[str]:
+    """The file a site path reaches: one this build writes, or one git will publish. None when there is none."""
     owned = config.OUTPUT_DIR + "/"
-    for candidate in candidates:
-        candidate = str(PurePosixPath(candidate))
+    for candidate in _candidates(site_path):
         if not publishable(candidate):
             continue
         if candidate in files:
@@ -118,6 +131,20 @@ def _target(site_path: str, files: Dict[str, bytes], published) -> Optional[str]
             continue  # blog/ on disk may be stale; only this build's output counts
         if published(candidate):
             return candidate
+    return None
+
+
+def _spelled(site_path: str, files: Dict[str, bytes], published) -> Optional[str]:
+    """The file a site path would reach if its case were right, in the case the live site has it, or None."""
+    built = {nfc(path).lower(): path for path in files}
+    for candidate in _candidates(site_path):
+        folded = nfc(candidate).lower()
+        if folded in built:
+            return built[folded]
+        if not (folded + "/").startswith(config.OUTPUT_DIR + "/"):
+            found = published.spelled(candidate)
+            if found:
+                return found
     return None
 
 
@@ -162,7 +189,9 @@ def _sized(body: str, post: Post, root: Path, unsized: Set[str]) -> str:
 def build(root: Path, drafts: bool = False) -> Outputs:
     """Every generated file for the site at `root`. Raises BuildError with every problem found."""
     root = Path(root)
-    posts = load_posts(root, drafts=drafts)
+    everything = load_posts(root, drafts=True)
+    posts = [post for post in everything if drafts or not post.draft]
+    held = {post.slug: post.source.name for post in everything if post not in posts}  # drafts left out
     files: Dict[str, bytes] = {}
     problems: List[str] = []
 
@@ -227,7 +256,20 @@ def build(root: Path, drafts: bool = False) -> Outputs:
             return None
         target = _target(site_path, files, published)
         if target is None:
-            return "points at nothing on the site"
+            prefix = f"/{config.OUTPUT_DIR}/"
+            slug = site_path[len(prefix):].split("/")[0] if site_path.startswith(prefix) else None
+            if slug in held:
+                return f"points at a draft, {held[slug]} (draft: true): publish it first, or remove the link"
+            spelled = _spelled(site_path, files, published)
+            if spelled is None:
+                return "points at nothing on the site"
+            shown = "/" + spelled
+            if shown.endswith("/index.html") and not site_path.lower().endswith("index.html"):
+                shown = shown[:-len("index.html")]
+            own = f"{prefix}{post.slug}/"
+            if not url.strip().startswith("/") and shown.startswith(own):
+                shown = shown[len(own):]
+            return f"points at nothing on the site; {shown} is there: write the name in its exact case"
         link = None if target in files else first_link(root, target)
         if link:
             return (f"is a symbolic link; git commits the link, not the file, so the live site would not have it: "
@@ -261,6 +303,7 @@ def build(root: Path, drafts: bool = False) -> Outputs:
         name = post.source.name
         refs: List[Tuple[str, int, str]] = [(u, n, "link") for u, n in post.rendered.links]
         refs += [(u, n, "image") for u, n in post.rendered.images]
+        refs += [(u, n, "file") for u, n in post.rendered.files]
         for url, line, kind in refs:
             problem = wrong(post, url)
             if not problem and kind == "image":

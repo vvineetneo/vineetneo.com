@@ -1548,5 +1548,57 @@ class PictureFormats(Site):
         build(self.root)
 
 
+
+class Messages(Site):
+    """Each message says what is wrong and what to do, so it never sends the writer the wrong way."""
+
+    def test_a_picture_named_in_the_wrong_case_says_which_name_is_there(self):
+        self.write("shed", post(body="![The shed](img_4512.jpg)\n\n![A kid](/img/KID.png) [x](/blog/Other/)"))
+        self.write("other", post())
+        self.asset("shed", "IMG_4512.JPG", png(40, 30))
+        self.assertEqual(self.problems().splitlines(), [
+            "shed.md: line 9: the link /blog/Other/ points at nothing on the site; /blog/other/ is there: write "
+            "the name in its exact case",
+            "shed.md: line 7: the image img_4512.jpg points at nothing on the site; IMG_4512.JPG is there: write "
+            "the name in its exact case",
+            "shed.md: line 9: the image /img/KID.png points at nothing on the site; /img/kid.png is there: write "
+            "the name in its exact case"])
+
+    def test_a_link_to_a_draft_says_it_is_a_draft(self):
+        self.write("a", post(body="[half](/blog/half-written-idea/) ![x](/blog/half-written-idea/pic.png)"))
+        self.write("half-written-idea", post(extra="draft: true\n"))
+        self.asset("half-written-idea", "pic.png", png(4, 3))
+        found = self.problems().splitlines()
+        self.assertEqual(found, [
+            "a.md: line 7: the link /blog/half-written-idea/ points at a draft, half-written-idea.md (draft: true): "
+            "publish it first, or remove the link",
+            "a.md: line 7: the image /blog/half-written-idea/pic.png points at a draft, half-written-idea.md "
+            "(draft: true): publish it first, or remove the link"])
+        build(self.root, drafts=True)
+
+    def test_a_video_is_a_file_not_an_image(self):
+        self.write("a", post(body='<video src="flight.mp4" poster="flight.jpg" controls></video>'))
+        self.assertEqual(self.problems().splitlines(), [
+            "a.md: line 7: the image flight.jpg points at nothing on the site",
+            "a.md: line 7: the file flight.mp4 points at nothing on the site"])
+
+    def test_a_seo_title_too_long_says_how_long_it_may_be(self):
+        self.write("a", post(extra="seo_title: Tether tips: the questions about AWG cable, answered\n"))
+        self.assertIn("shorten seo_title to 42 characters or fewer", self.problems())
+        self.write("a", post(title="A title that is long enough to push the head past sixty"))
+        self.assertIn("add a seo_title of 42 characters or fewer", self.problems())
+
+    def test_the_counts_are_plural_only_when_they_should_be(self):
+        self.write("a", post())
+        self.write("wip", post(extra="draft: true\n"))
+        self.assertIn("Built 1 post and 1 draft: ", self.run_cli("--drafts")[1])
+        self.assertIn("Built 1 post: ", self.run_cli()[1])
+        (self.root / "robots.txt").unlink()
+        self.assertIn("Built 1 post: 1 file written, 0 removed.", self.run_cli()[1])
+        self.assertIn("Up to date (1 post).", self.run_cli("--check")[1])
+        self.write("b", post())
+        self.assertIn("Built 2 posts: 4 files written, 0 removed.", self.run_cli()[1])
+
+
 if __name__ == "__main__":
     unittest.main()

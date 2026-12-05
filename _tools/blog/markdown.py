@@ -86,6 +86,7 @@ class Rendered:
     more: Optional[int] = None
     links: List[Tuple[str, int]] = field(default_factory=list)
     images: List[Tuple[str, int]] = field(default_factory=list)
+    files: List[Tuple[str, int]] = field(default_factory=list)  # what a raw tag other than <img> loads: a video
 
 
 def start_tags(text: str) -> Iterator[re.Match]:
@@ -115,6 +116,7 @@ class _Renderer:
         self.above = "the post's title (its #)"
         self.links: List[Tuple[str, int]] = []
         self.images: List[Tuple[str, int]] = []
+        self.files: List[Tuple[str, int]] = []
 
     # ----- inline -----
 
@@ -269,8 +271,14 @@ class _Renderer:
                 # since the build decodes it when it looks for the file.
                 for url in (source_set(html.unescape(value)) if name == "srcset" else [html.unescape(value)]):
                     self.check_url(url, n, value)
+                if kind == "link":
+                    found = self.links
+                elif name == "src" and element != "img":
+                    found = self.files  # a <video>, <audio>, <source> or <iframe>: not a picture
+                else:
+                    found = self.images
                 for url in (source_set(value) if name == "srcset" else [value]):
-                    (self.links if kind == "link" else self.images).append((url, n))
+                    found.append((url, n))
 
     def raw_block(self, lines: List[Tuple[int, str]], i: int) -> Tuple[str, int]:
         """A raw HTML block from line i: to the next blank line, or past it while a comment is open. A block that
@@ -457,4 +465,4 @@ def render(text: str) -> Rendered:
     # Headings take their ids last, so they avoid every id in the post's raw HTML, above them or below.
     ids = [renderer.heading_id(inner) for inner in renderer.headings]
     blocks = [SLOT.sub(lambda m: ids[int(m.group(1))], block) for block in blocks]
-    return Rendered("\n".join(blocks), blocks, more, renderer.links, renderer.images)
+    return Rendered("\n".join(blocks), blocks, more, renderer.links, renderer.images, renderer.files)

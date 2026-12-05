@@ -30,7 +30,7 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    ```
 
    Optional keys: `seo_title` (a shorter title for the browser tab and Google, when the title plus
-   " · Vineet Maliakal" passes 60 characters), `updated` (a later date, when you change a post), `image`
+   " · Vineet Maliakal" passes 60 characters; the same ending follows it, so it is 42 characters at most), `updated` (a later date, when you change a post), `image`
    (the share card's picture; by default the site's own card, `img/og-default.png`; under 300 KB, since WhatsApp
    drops a larger one, so save a phone photo about 1200 pixels wide: the build stops on a larger file) and
    `draft: true`.

@@ -176,8 +176,10 @@ def load_post(path: Path) -> Post:
     seo_title = fields.get("seo_title") or None
     head = (seo_title or title) + config.TITLE_SUFFIX
     if title and len(head) > config.MAX_HEAD_TITLE:
+        most = config.MAX_HEAD_TITLE - len(config.TITLE_SUFFIX)
+        fix = f"shorten seo_title to {most}" if seo_title else f"add a seo_title of {most}"
         problems.append(f"the head's title, {head!r}, is {len(head)} characters; keep it to "
-                        f"{config.MAX_HEAD_TITLE}: add a shorter seo_title")
+                        f"{config.MAX_HEAD_TITLE}: {fix} characters or fewer")
 
     body_line = end + 2
     rendered = None
