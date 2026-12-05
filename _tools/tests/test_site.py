@@ -1502,5 +1502,37 @@ class Location(Site):
         self.assertIn("blog/the-tin-shed/IMG_4512.JPG", build(self.root).files)
 
 
+
+class PictureFormats(Site):
+    """Chrome and Firefox show no HEIC or TIFF, and a file that is not a picture at all shows as broken, though
+    Safari on the writer's Mac may show it: the build stops on each, as it stops on a picture that is missing."""
+
+    HEIC = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic" + b"\x00" * 40
+    ALIAS = b"book\x00\x00\x00\x00mark\x00\x00\x00\x00" + b"\x00" * 40  # a Finder alias's bookmark data
+
+    def test_a_picture_browsers_cannot_show_stops_the_build(self):
+        self.write("shed", post(body="![The bench at night](IMG_4514.HEIC)\n\n![A jar](jar.png)\n\n"
+                                     '<figure><img src="scan.tif" alt="A scan"></figure>'))
+        self.asset("shed", "IMG_4514.HEIC", self.HEIC)
+        self.asset("shed", "jar.png", self.ALIAS)
+        self.asset("shed", "scan.tif", b"MM\x00*" + b"\x00" * 40)
+        found = self.problems().splitlines()
+        self.assertEqual(found, [
+            "shed.md: line 7: the image IMG_4514.HEIC is an HEIC file, which only Safari shows; open it in "
+            "Preview, File > Export, Format JPEG, and link the .jpg",
+            "shed.md: line 9: the image jar.png is not a JPEG, PNG, GIF or WebP picture (a Finder alias, or a "
+            "picture renamed, perhaps), so browsers show it broken; open it in Preview, File > Export, Format JPEG",
+            "shed.md: line 11: the image scan.tif is a TIFF file, which only Safari shows; open it in Preview, "
+            "File > Export, Format JPEG, and link the .jpg"])
+
+    def test_svg_video_and_sized_pictures_still_build(self):
+        self.write("shed", post(body="![A plan](plan.svg) ![A jar](jar.png)\n\n"
+                                     '<video src="flight.mp4" controls></video>'))
+        self.asset("shed", "plan.svg", b'<svg xmlns="http://www.w3.org/2000/svg"/>')
+        self.asset("shed", "jar.png", png(40, 30))
+        self.asset("shed", "flight.mp4", b"\x00\x00\x00\x18ftypmp42")
+        build(self.root)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -33,7 +33,9 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    " · Vineet Maliakal" passes 60 characters), `updated` (a later date, when you change a post), `image`
    (the share card's picture; by default the site's own card, `img/og-default.png`) and `draft: true`.
 
-2. Pictures go in `_blog/<slug>/` (`_blog/mint-clove/jars.jpg`, written `![Four jars of beads](jars.jpg)`).
+2. Pictures go in `_blog/<slug>/` (`_blog/mint-clove/jars.jpg`, written `![Four jars of beads](jars.jpg)`), as
+   JPEG, PNG, GIF, WebP or SVG. The build stops on an iPhone's HEIC or a TIFF, which only Safari shows, and on a
+   file that is not a picture (a Finder alias): in Preview, File > Export, Format JPEG.
    Every picture needs its alt text, an `<img>` in raw HTML too: `alt="what it shows"`, or `alt=""` for one that is
    only decoration. A phone photo often holds the place it was taken (GPS), and the build stops on one, since
    `_blog/` is public too: remove it in Preview (Tools > Show Inspector, the GPS tab, Remove Location Info), or turn

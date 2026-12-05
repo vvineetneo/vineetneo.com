@@ -19,6 +19,8 @@ from .posts import BuildError, Post, clutter, load_posts, nfc, read_source
 
 SKIP_SCHEMES = re.compile(r"^([a-z][a-z0-9+.-]*:|//)", re.I)
 OUR_IMG = re.compile(r'<img src="([^"]*)" alt="([^"]*)">')
+# Picture formats a Mac shows (an iPhone's HEIC, a scanner's TIFF) that Chrome and Firefox do not.
+SAFARI_ONLY = {".heic": "an HEIC", ".heif": "an HEIF", ".tif": "a TIFF", ".tiff": "a TIFF"}
 
 
 @dataclass
@@ -142,12 +144,16 @@ def _local_file(post: Post, root: Path, src: str) -> Optional[Path]:
     return root / site_path.lstrip("/")
 
 
-def _sized(body: str, post: Post, root: Path) -> str:
-    """Add width and height to the converter's own <img> tags, read from the files."""
+def _sized(body: str, post: Post, root: Path, unsized: Set[str]) -> str:
+    """Add width and height to the converter's own <img> tags, read from the files. The address of a local picture
+    that cannot be sized, an SVG aside, goes in `unsized`: no browser but Safari may show it."""
     def add(m):
-        path = _local_file(post, root, html.unescape(m.group(1)))
+        src = html.unescape(m.group(1))
+        path = _local_file(post, root, src)
         size = image_size(path) if path else None
         if not size:
+            if path and path.suffix.lower() != ".svg":
+                unsized.add(src)
             return m.group(0)
         return f'<img src="{m.group(1)}" alt="{m.group(2)}" width="{size[0]}" height="{size[1]}">'
     return OUR_IMG.sub(add, body)
@@ -198,8 +204,9 @@ def build(root: Path, drafts: bool = False) -> Outputs:
             sources[output] = source
 
     bodies: Dict[str, str] = {}
+    unsized: Dict[str, Set[str]] = {}
     for post in posts:
-        bodies[post.slug] = _sized(post.rendered.html, post, root)
+        bodies[post.slug] = _sized(post.rendered.html, post, root, unsized.setdefault(post.slug, set()))
     default_size = image_size(root / config.DEFAULT_IMAGE.lstrip("/"))
     if posts:
         files[f"{config.OUTPUT_DIR}/index.html"] = pages.archive_page(posts, default_size).encode()
@@ -227,12 +234,25 @@ def build(root: Path, drafts: bool = False) -> Outputs:
                     f"put the file itself at {link}")
         return None
 
+    def unshown(url: str, unsized: bool) -> Optional[str]:
+        """What keeps a picture that is there from showing in most browsers, or None."""
+        kind = SAFARI_ONLY.get(PurePosixPath(urlsplit(url).path).suffix.lower())
+        if kind:
+            return (f"is {kind} file, which only Safari shows; open it in Preview, File > Export, Format JPEG, and "
+                    f"link the .jpg")
+        if unsized:
+            return ("is not a JPEG, PNG, GIF or WebP picture (a Finder alias, or a picture renamed, perhaps), so "
+                    "browsers show it broken; open it in Preview, File > Export, Format JPEG")
+        return None
+
     for post in posts:
         name = post.source.name
         refs: List[Tuple[str, int, str]] = [(u, n, "link") for u, n in post.rendered.links]
         refs += [(u, n, "image") for u, n in post.rendered.images]
         for url, line, kind in refs:
             problem = wrong(post, url)
+            if not problem and kind == "image":
+                problem = unshown(url, url in unsized[post.slug])
             if problem:
                 problems.append(f"{name}: line {post.body_line + line - 1}: the {kind} {url} {problem}")
         if post.image:
