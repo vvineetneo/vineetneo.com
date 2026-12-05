@@ -640,6 +640,15 @@ class Accessibility(Site):
                 self.assertNotIn('id="nav"', main)
                 self.assertNotIn('class="site"', main)
 
+    def test_keyboard_focus_looks_like_hover_with_a_dotted_ring(self):
+        css = self.css("page.css")
+        focus = "a:focus-visible{background:#ff91a4;color:#111;text-decoration:none;outline:1px dotted #111}"
+        self.assertIn(focus, css.splitlines())
+        self.assertLess(css.index("a:hover{"), css.index(focus))
+        for path, page in self.pages().items():
+            with self.subTest(path):
+                self.assertIn(focus, page)
+
     def test_a_post_marks_the_blog_link_current(self):
         pages = self.pages()
         self.assertIn('<a href="/blog/" aria-current="true">blog</a>', pages["blog/newer/index.html"])
