@@ -140,8 +140,9 @@ def build(root: Path, drafts: bool = False) -> Outputs:
     bodies: Dict[str, str] = {}
     for post in posts:
         bodies[post.slug] = _sized(post.rendered.html, post, root)
+    default_size = image_size(root / config.DEFAULT_IMAGE.lstrip("/"))
     if posts:
-        files[f"{config.OUTPUT_DIR}/index.html"] = pages.archive_page(posts).encode()
+        files[f"{config.OUTPUT_DIR}/index.html"] = pages.archive_page(posts, default_size).encode()
         files[f"{config.OUTPUT_DIR}/feed.xml"] = pages.feed([p for p in posts if not p.draft], bodies).encode()
     for post in posts:
         share = _local_file(post, root, post.image) if post.image else root / config.DEFAULT_IMAGE.lstrip("/")
@@ -171,6 +172,7 @@ def build(root: Path, drafts: bool = False) -> Outputs:
         files["index.html"] = pages.inject_nav(homepage, has_posts=bool(posts)).encode()
     except ValueError as error:
         raise BuildError([str(error)])
+    files["404.html"] = pages.not_found_page(has_posts=bool(posts)).encode()
     files["sitemap.xml"] = pages.sitemap(public).encode()
     files["robots.txt"] = pages.robots().encode()
 

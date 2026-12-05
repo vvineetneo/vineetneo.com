@@ -1,3 +1,4 @@
+import html
 import io
 import json
 import re
@@ -12,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from blog import config  # noqa: E402
 from blog.cli import main  # noqa: E402
+from blog.pages import ICON_LINKS  # noqa: E402
 from blog.posts import BuildError  # noqa: E402
 from blog.site import build  # noqa: E402
 from test_images import png  # noqa: E402
@@ -51,6 +53,15 @@ def post(title="A post", date="2026-12-05", description="What the post is about.
     return f"---\ntitle: {title}\ndate: {date}\ndescription: {description}\n{extra}---\n\n{body}\n"
 
 
+BUILT_ALWAYS = {"index.html", "404.html", "sitemap.xml", "robots.txt"}
+
+
+def meta(page, key):
+    """The content of <meta property|name="key">, unescaped."""
+    found = re.search(r'<meta (?:property|name)="%s" content="([^"]*)">' % re.escape(key), page)
+    return html.unescape(found.group(1)) if found else None
+
+
 class Site(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -58,6 +69,7 @@ class Site(unittest.TestCase):
         (self.root / "index.html").write_text(HOME, encoding="utf-8")
         (self.root / "img").mkdir()
         (self.root / "img" / "garage-board.jpg").write_bytes(png(1040, 780))
+        (self.root / "img" / "og-default.png").write_bytes(png(1200, 630))
         (self.root / "img" / "kid.png").write_bytes(png(217, 150))
         (self.root / "_blog").mkdir()
 
@@ -91,9 +103,9 @@ class Site(unittest.TestCase):
 
 
 class NoPosts(Site):
-    def test_only_the_sitemap_and_robots_change(self):
+    def test_only_the_404_sitemap_and_robots_change(self):
         result = build(self.root)
-        self.assertEqual(set(result.files), {"index.html", "sitemap.xml", "robots.txt"})
+        self.assertEqual(set(result.files), BUILT_ALWAYS)
         self.assertEqual(result.files["index.html"].decode(), HOME)
         self.assertEqual(result.teasers, {})
 
@@ -108,15 +120,36 @@ class NoPosts(Site):
 
     def test_drafts_alone_publish_nothing(self):
         self.write("wip", post(extra="draft: true\n"))
-        self.assertEqual(set(build(self.root).files), {"index.html", "sitemap.xml", "robots.txt"})
+        self.assertEqual(set(build(self.root).files), BUILT_ALWAYS)
 
     def test_missing_source_folder(self):
         shutil.rmtree(self.root / "_blog")
-        self.assertEqual(set(build(self.root).files), {"index.html", "sitemap.xml", "robots.txt"})
+        self.assertEqual(set(build(self.root).files), BUILT_ALWAYS)
 
     def test_homepage_without_markers_is_an_error(self):
         (self.root / "index.html").write_text(HOME.replace("<!-- nav --><!-- /nav -->", ""), encoding="utf-8")
         self.assertIn("<!-- nav -->", self.problems())
+
+
+    def test_404_page(self):
+        page = build(self.root).files["404.html"].decode()
+        self.assertIn('<meta name="robots" content="noindex">', page)
+        self.assertIn("<title>Not found · Vineet Maliakal</title>", page)
+        self.assertIn('<p class="site"><a href="/">Vineet Maliakal</a></p>', page)
+        self.assertIn("<h1>Not found.</h1>", page)
+        self.assertIn('<p><a href="/">Go to the homepage</a></p>', page)
+        self.assertIn(ICON_LINKS, page)
+        self.assertNotIn('id="nav"', page)
+        self.assertNotIn("#nav{", page)
+        self.assertNotIn("canonical", page)
+
+    def test_404_page_uses_absolute_paths_only(self):
+        """GitHub Pages serves 404.html for a missing address at any depth, so a relative path would break."""
+        page = build(self.root).files["404.html"].decode()
+        urls = re.findall(r'(?:href|src)="([^"]*)"', page)
+        self.assertTrue(urls)
+        for url in urls:
+            self.assertRegex(url, r"^(/|https://)", url)
 
 
 class WithPosts(Site):
@@ -129,8 +162,8 @@ class WithPosts(Site):
         return self.files[path].decode()
 
     def test_outputs(self):
-        self.assertEqual(set(self.files), {
-            "index.html", "sitemap.xml", "robots.txt", "blog/index.html", "blog/feed.xml",
+        self.assertEqual(set(self.files), BUILT_ALWAYS | {
+            "blog/index.html", "blog/feed.xml",
             "blog/older/index.html", "blog/newer/index.html", "blog/newer/kid-flying.png"})
 
     def test_archive_groups_by_year_newest_first(self):
@@ -146,8 +179,10 @@ class WithPosts(Site):
         title = re.search(r"<title>(.*?)</title>", page).group(1)
         self.assertEqual(title, "A newer post &amp; more · Vineet Maliakal")
         self.assertIn('<link rel="canonical" href="https://vineetneo.com/blog/newer/">', page)
-        self.assertIn('<meta property="og:image" content="https://vineetneo.com/img/garage-board.jpg">', page)
-        self.assertIn('<meta property="og:image:width" content="1040">', page)
+        self.assertIn('<meta property="og:image" content="https://vineetneo.com/img/og-default.png">', page)
+        self.assertIn('<meta property="og:image:width" content="1200">', page)
+        self.assertIn('<meta property="og:image:height" content="630">', page)
+        self.assertEqual(meta(page, "og:image:alt"), config.DEFAULT_IMAGE_ALT)
         self.assertIn('<meta property="article:published_time" content="2026-12-05T00:00:00+05:30">', page)
         self.assertNotIn("noindex", page)
 
@@ -177,6 +212,30 @@ class WithPosts(Site):
         self.assertIn('<a href="/">home</a>', post_page)
         self.assertIn('<a href="/blog/">blog</a>', post_page)
         self.assertNotIn('aria-current="page"', post_page)
+
+    def test_404_page_has_the_nav(self):
+        page = self.page("404.html")
+        self.assertIn('<a href="/">home</a>', page)
+        self.assertIn('<a href="/blog/">blog</a>', page)
+        self.assertNotIn('aria-current="page"', page)
+        self.assertIn("#nav{", page)
+        self.assertIn('<meta name="robots" content="noindex">', page)
+
+    def test_404_page_is_not_in_the_sitemap(self):
+        self.assertNotIn(b"404", self.files["sitemap.xml"])
+
+    def test_every_built_page_has_the_icons(self):
+        for path in ("404.html", "blog/index.html", "blog/newer/index.html", "blog/older/index.html"):
+            with self.subTest(path=path):
+                self.assertEqual(self.page(path).count(ICON_LINKS), 1)
+
+    def test_archive_share_card(self):
+        archive = self.page("blog/index.html")
+        self.assertEqual(meta(archive, "og:image"), "https://vineetneo.com/img/og-default.png")
+        self.assertEqual(meta(archive, "og:image:width"), "1200")
+        self.assertEqual(meta(archive, "og:image:height"), "630")
+        self.assertEqual(meta(archive, "og:image:alt"), config.DEFAULT_IMAGE_ALT)
+        self.assertEqual(meta(archive, "twitter:card"), "summary_large_image")
 
     def test_feed(self):
         feed = parse_xml(self.files["blog/feed.xml"])
@@ -288,6 +347,7 @@ class Cli(Site):
         self.assertEqual(code, 0)
         self.assertIn("Built 2 posts", out)
         self.assertTrue((self.root / "blog" / "newer" / "index.html").is_file())
+        self.assertIn('id="nav"', (self.root / "404.html").read_text(encoding="utf-8"))
         self.assertTrue((self.root / "_tools" / "out" / "newer-substack.html").is_file())
         self.assertEqual(self.run_cli("--check")[0], 0)
 
@@ -322,6 +382,7 @@ class Cli(Site):
         self.assertEqual(code, 0)
         self.assertFalse((self.root / "blog").exists())
         self.assertEqual((self.root / "index.html").read_text(encoding="utf-8"), HOME)
+        self.assertNotIn('id="nav"', (self.root / "404.html").read_text(encoding="utf-8"))
         self.assertEqual(list((self.root / "_tools" / "out").glob("*")), [])
 
     def test_errors_write_nothing(self):

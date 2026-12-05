@@ -4,8 +4,8 @@ The homepage, `index.html`, is written by hand. The blog is built: you write Mar
 `_tools/build.py` writes the HTML. It needs Python 3.9 or later and nothing installed.
 
 GitHub Pages never publishes a folder whose name starts with `_`, so `_blog/`, `_tools/` and `_docs/` stay off
-vineetneo.com, while the built files (`blog/`, `sitemap.xml`, `robots.txt` and the nav in `index.html`) are committed
-and go live. They are not secret, though: the repository is public on GitHub, so anything committed there, a draft
+vineetneo.com, while the built files (`blog/`, `404.html`, `sitemap.xml`, `robots.txt` and the nav in `index.html`)
+are committed and go live. They are not secret, though: the repository is public on GitHub, so anything committed there, a draft
 included, can be read by anyone who looks. Keep a draft you don't want seen out of commits until it's ready.
 Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publishes.
 
@@ -26,7 +26,7 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
 
    Optional keys: `seo_title` (a shorter title for the browser tab and Google, when the title plus
    " · Vineet Maliakal" passes 60 characters), `updated` (a later date, when you change a post), `image`
-   (the share card's picture; by default the homepage's shed photo) and `draft: true`.
+   (the share card's picture; by default the site's own card, `img/og-default.png`) and `draft: true`.
 
 2. Pictures go in `_blog/<slug>/` (`_blog/mint-clove/jars.jpg`, written `![Four jars of beads](jars.jpg)`).
    Every picture needs its alt text. Site-wide pictures can be linked from `/img/`. Name files without a leading
@@ -43,7 +43,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    then open `http://localhost:8765/blog/`. The build stops, and writes nothing, if anything is wrong: a missing
    field, a description or title too long, a link or picture that points at nothing, a `#` heading.
 
-4. Commit and push: `_blog/`, `blog/`, `index.html`, `sitemap.xml`, `robots.txt`, and any new picture in `img/`.
+4. Commit and push: `_blog/`, `blog/`, `index.html`, `404.html`, `sitemap.xml`, `robots.txt`, and any new picture
+   in `img/`. (The first post changes `404.html` and `index.html` too: both get the nav.)
    The build only accepts links to files git will commit, so nothing in the git-ignored `archive/` folder.
 
 5. In Google Search Console, ask Google to index the post's address.
@@ -77,9 +78,32 @@ Anything else is shown as typed.
   commit that build: run the plain build again first.
 - `python3 _tools/build.py --check` changes nothing and fails if the built files are out of date.
 - `python3 -m unittest discover -s _tools/tests` runs the tests.
+- `/usr/bin/python3 _tools/make_icons.py` redraws the favicons, and `/usr/bin/python3 _tools/make_share_image.py`
+  the share card (below). Unlike the build, these two need Pillow, which the Mac's own `/usr/bin/python3` has.
 
 ## With no posts
 
-The build writes `sitemap.xml` and `robots.txt`, removes `blog/` and leaves the homepage as it is: the nav (`home`,
-`blog`) appears on every page, the homepage included, with the first published post. The build owns `blog/`
-entirely: anything put there by hand is removed.
+The build writes `404.html`, `sitemap.xml` and `robots.txt`, removes `blog/` and leaves the homepage as it is: the
+nav (`home`, `blog`) appears on every page, the homepage and the 404 page included, with the first published post.
+The build owns `blog/` entirely: anything put there by hand is removed.
+
+## The icons, the share card and the 404 page
+
+- **Favicons.** `favicon.svg`, `favicon.ico` (16 and 32 px) and `apple-touch-icon.png` (180 px, on white) sit at the
+  site's root. They are the homepage's drone cursor, simplified to read at 16 px: the pink body, the black arms and
+  four rotors, no blades. `_tools/make_icons.py` draws all three from one set of numbers; change the drawing there
+  and run it again, never edit the files. A test fails if `favicon.svg` no longer matches the script.
+- **The share card.** `img/og-default.png`, 1200 x 630: the name in Verdana bold, the pink rule, "I've been flying
+  drones since I was seven." and the shed photo. `_tools/make_share_image.py` draws it with the Mac's Verdana. It is
+  the homepage's share picture and every blog page's, unless a post sets `image`. Its address and its alt text are
+  `DEFAULT_IMAGE` and `DEFAULT_IMAGE_ALT` in `_tools/blog/config.py`; the homepage's head repeats both by hand, and
+  a test checks they agree and that the card's line is still on the homepage. Change the line, change the alt text.
+- **The homepage's head** is written by hand, outside the build's two nav regions: the canonical address, Open
+  Graph and Twitter tags, the three icon links, and the structured data (a WebSite named "Vineet Maliakal", and a
+  ProfilePage whose Person says only what the page says: the name, the address, the photo, the X, LinkedIn,
+  Instagram and Substack links from "Say hello", the two colleges and AMOS Aerospace). If one of those changes on
+  the page (a new link, a new job), change the structured data with it; the tests check each fact is on the page.
+- **404.html** is built at the root from `_tools/templates/404.html`: the name linking home, the nav once there are
+  posts, "Not found." and a link to the homepage. GitHub Pages serves it for any address with nothing behind it, at
+  any depth, so every link and file in it is an absolute path (`/`, `/favicon.svg`). It is marked noindex and is not
+  in the sitemap.

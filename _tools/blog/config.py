@@ -10,7 +10,10 @@ SAME_AS = [
     "https://www.instagram.com/vineetneo/",
     "https://vineetneo.substack.com",
 ]
-DEFAULT_IMAGE = "/img/garage-board.jpg"
+# The share card, drawn by _tools/make_share_image.py; the homepage's head names it and its alt text by hand.
+DEFAULT_IMAGE = "/img/og-default.png"
+DEFAULT_IMAGE_ALT = ("Vineet Maliakal: “I've been flying drones since I was seven.” "
+                     "Beside it, a photo of the AMOS tin shed in the early days.")
 TIME_ZONE = "+05:30"
 
 TITLE_SUFFIX = " · " + AUTHOR

@@ -67,19 +67,21 @@ Headings get ids from their text, unique on the page.
 | `blog/<slug>/index.html` | each published post |
 | `blog/index.html` | the archive |
 | `blog/feed.xml` | RSS 2.0, newest 20 posts, full content with absolute URLs |
+| `404.html` | the not-found page, at the root (see Site basics) |
 | `sitemap.xml` | the homepage, `/blog/` and every post (`lastmod` from `updated` or `date`) |
 | `robots.txt` | allow all, and the sitemap's address |
 | `index.html` | only the two marked nav regions (head CSS and body nav), regenerated |
 | `_tools/out/<slug>-substack.html` | the teaser, for pasting into Substack (git-ignored) |
 
-With no published post it writes `sitemap.xml` (the homepage only) and `robots.txt`, removes `blog/`, and empties
-the homepage's nav regions.
+With no published post it writes `404.html` (without the nav), `sitemap.xml` (the homepage only) and `robots.txt`,
+removes `blog/`, and empties the homepage's nav regions.
 
 Each post page's head: `<title>` (60 characters or fewer: `<seo_title or title> · Vineet Maliakal`), meta
 description, canonical `https://vineetneo.com/blog/<slug>/`, Open Graph (`article`, title, description, URL, image,
 `article:published_time`), Twitter `summary_large_image`, the RSS `alternate` link, and BlogPosting JSON-LD
 (headline, description, datePublished, dateModified, author Person "Vineet Maliakal" with url
-`https://vineetneo.com/`, image, mainEntityOfPage). The default share image is `/img/garage-board.jpg`.
+`https://vineetneo.com/`, image, mainEntityOfPage). The default share image is `/img/og-default.png`, with its
+width, height and alt text (see Site basics); the archive uses it too, as a `summary_large_image` card.
 
 ### Checks (the build fails and writes nothing)
 
@@ -98,14 +100,43 @@ into pages. So every source and tool lives in `_blog/`, `_tools/` and `_docs/`, 
 is Markdown. Those folders are kept off the site, not secret: the repository is public on GitHub. The built HTML,
 XML and text files are committed. Local preview is the existing `python3 -m http.server 8765` (`.claude/launch.json`).
 
+## Site basics (added 2026-12-05)
+
+On the homepage and every page the build writes.
+
+- **Favicons**, at the root: `favicon.svg`, `favicon.ico` (16 and 32 px, PNG inside) and `apple-touch-icon.png`
+  (180 px, opaque, on white). The drawing is the homepage's drone cursor simplified to read at 16 px: the pink body,
+  the black arms and four white-filled black rotors; no blades or camera dot; every edge on a whole pixel at 16 px; no
+  dark-mode variant (a dark rule would also fire where the icon sits on white). `_tools/make_icons.py` (Pillow)
+  draws all three from one set of numbers. Every page's head links them with absolute paths:
+  `<link rel="icon" href="/favicon.ico" sizes="32x32">`, the SVG, and the touch icon (`ICON_LINKS`).
+- **The share card**, `img/og-default.png`, 1200 x 630, drawn by `_tools/make_share_image.py` (Pillow and the Mac's
+  Verdana): white, "Vineet Maliakal" in Verdana bold, the pink rule, the homepage's line "I've been flying drones
+  since I was seven." and the shed photo (`img/garage-board.jpg`) in a thin black frame. It is `DEFAULT_IMAGE`, with
+  `DEFAULT_IMAGE_ALT`, in `_tools/blog/config.py`.
+- **The homepage's head**, by hand, outside the marked regions: a canonical `https://vineetneo.com/`; Open Graph
+  (`website`, site name, title, the meta description, URL, the share card with its width, height and alt);
+  Twitter `summary_large_image` with `twitter:creator` `@vineetneo`; and one JSON-LD `@graph` holding a WebSite
+  (`name` "Vineet Maliakal", `url` the homepage, as Google's site-name documentation asks, on the home page only) and a
+  ProfilePage (`isPartOf` the WebSite) whose `mainEntity` is a Person built only from what the homepage states: name,
+  url, image (`img/me-now.jpg`), `sameAs` (the X, LinkedIn, Instagram and Substack links in "Say hello"), `alumniOf`
+  (St. Xavier's College, Kolkata and IIM Kozhikode) and `worksFor` (AMOS Aerospace, `https://amosaerospace.com`). No
+  dates, job title or description: the page states none for it.
+- **The 404 page**, `404.html` at the root, built from `_tools/templates/404.html`: the site's look, the name
+  linking home, the nav when there are posts (no current page), "Not found." as the h1 and a link to the homepage.
+  `noindex`, no canonical, never in the sitemap. GitHub Pages serves it for a missing address at any depth, so it
+  uses absolute paths only.
+
 ## Files
 
 ```
 _blog/                      post sources (empty but for a README on the front matter)
 _tools/build.py             the build (CLI)
+_tools/make_icons.py        draws the favicons (Pillow)
+_tools/make_share_image.py  draws the share card, img/og-default.png (Pillow, Verdana)
 _tools/blog/markdown.py     the Markdown converter
 _tools/blog/...             front matter, checks, templates, feeds, image sizes
-_tools/templates/           post.html, archive.html, nav.html, nav.css, page.css
+_tools/templates/           post.html, archive.html, 404.html, nav.css, page.css, teaser.html
 _tools/tests/               unittest suite and fixture posts
 _tools/README.md            how to write, build, preview and publish a post
 _docs/specs/                this file
@@ -117,13 +148,16 @@ _docs/specs/                this file
 heading ids, line breaks); front matter and every check; the outputs for zero posts (homepage byte-identical to the
 committed one apart from the empty nav regions, no `blog/`) and for fixture posts (archive order and years, feed
 validity as XML, sitemap entries, head tags and their lengths, JSON-LD parses, nav current-page state, the teaser
-cut); `--check` on fresh and stale output. Then a browser look at 1280, 1024, 768, 375 and 360px with a fixture post
+cut); `--check` on fresh and stale output. The 404 page (noindex, absolute paths only, the nav only with posts, not
+in the sitemap); the icon links on every built page; and, on the real repository, the homepage's head (its JSON-LD
+parses, each Person fact is on the page, the canonical, the share card's file, size and alt, the icon files, and
+`favicon.svg` matching its script). Then a browser look at 1280, 1024, 768, 375 and 360px with a fixture post
 built into a temporary copy, never committed.
 
 ## Publishing a post (for the README)
 
 1. Write `_blog/<slug>.md` (and `_blog/<slug>/` for pictures).
 2. `python3 _tools/build.py`, then preview on `python3 -m http.server 8765`.
-3. Commit `_blog/`, `blog/`, `index.html`, `sitemap.xml`, `robots.txt`; push.
+3. Commit `_blog/`, `blog/`, `index.html`, `404.html`, `sitemap.xml`, `robots.txt`; push.
 4. Ask Google Search Console to index the post's URL.
 5. A day or two later, paste `_tools/out/<slug>-substack.html` into Substack and send.

@@ -29,6 +29,11 @@ NAV_START, NAV_END = "<!-- nav -->", "<!-- /nav -->"
 
 HOME, BLOG = "home", "blog"
 
+# The favicons, drawn by _tools/make_icons.py. The homepage's head carries the same three lines by hand.
+ICON_LINKS = ('<link rel="icon" href="/favicon.ico" sizes="32x32">\n'
+              '<link rel="icon" href="/favicon.svg" type="image/svg+xml">\n'
+              '<link rel="apple-touch-icon" href="/apple-touch-icon.png">')
+
 
 def _template(name: str) -> Template:
     return Template((TEMPLATES / name).read_text(encoding="utf-8"))
@@ -130,6 +135,13 @@ def inject_nav(homepage: str, has_posts: bool) -> str:
 
 # ----- pages -----
 
+def _image_size(size: Optional[Tuple[int, int]]) -> str:
+    if not size:
+        return ""
+    return (f'<meta property="og:image:width" content="{size[0]}">\n'
+            f'<meta property="og:image:height" content="{size[1]}">\n')
+
+
 def post_page(post: Post, body: str, share_size: Optional[Tuple[int, int]]) -> str:
     image = image_url(post)
     data = {
@@ -148,10 +160,9 @@ def post_page(post: Post, body: str, share_size: Optional[Tuple[int, int]]) -> s
     }
     updated = (f' · updated <time datetime="{post.updated.isoformat()}">{format_date(post.updated)}</time>'
                if post.updated != post.date else "")
-    size = (f'<meta property="og:image:width" content="{share_size[0]}">\n'
-            f'<meta property="og:image:height" content="{share_size[1]}">\n') if share_size else ""
     return _template("post.html").substitute(
         head_title=text(post.head_title),
+        icons=ICON_LINKS,
         description=attr(post.description),
         author=text(config.AUTHOR),
         robots='<meta name="robots" content="noindex">\n' if post.draft else "",
@@ -161,8 +172,8 @@ def post_page(post: Post, body: str, share_size: Optional[Tuple[int, int]]) -> s
         og_title=attr(post.title),
         author_attr=attr(config.AUTHOR),
         image_url=attr(image),
-        image_size=size,
-        image_alt=attr(post.title if post.image else "The AMOS tin shed in the early days"),
+        image_size=_image_size(share_size),
+        image_alt=attr(post.title if post.image else config.DEFAULT_IMAGE_ALT),
         published=iso_datetime(post.date),
         modified=iso_datetime(post.updated),
         json_ld=json_ld(data),
@@ -194,7 +205,7 @@ def feed_url() -> str:
     return config.SITE + feed_path()
 
 
-def archive_page(posts: Sequence[Post]) -> str:
+def archive_page(posts: Sequence[Post], share_size: Optional[Tuple[int, int]] = None) -> str:
     years: Dict[int, List[Post]] = {}
     for post in posts:
         years.setdefault(post.date.year, []).append(post)
@@ -215,6 +226,7 @@ def archive_page(posts: Sequence[Post]) -> str:
     }
     return _template("archive.html").substitute(
         head_title=text("Blog" + config.TITLE_SUFFIX),
+        icons=ICON_LINKS,
         og_title=attr("Blog" + config.TITLE_SUFFIX),
         description=attr(f"Posts by {config.AUTHOR}."),
         author=text(config.AUTHOR),
@@ -223,11 +235,25 @@ def archive_page(posts: Sequence[Post]) -> str:
         feed_url=attr(feed_url()),
         feed_path=attr(feed_path()),
         image_url=attr(config.SITE + config.DEFAULT_IMAGE),
+        image_size=_image_size(share_size),
+        image_alt=attr(config.DEFAULT_IMAGE_ALT),
         json_ld=json_ld(data),
         css=_css("page.css", "nav.css"),
         nav=nav(BLOG),
         years="\n".join(parts),
         substack=attr(config.SUBSTACK),
+    )
+
+
+def not_found_page(has_posts: bool) -> str:
+    """404.html, which GitHub Pages serves at any depth for an address with nothing behind it: every link and
+    file in it is an absolute path. The nav shows on it as on the blog's pages, once there are posts."""
+    return _template("404.html").substitute(
+        head_title=text("Not found" + config.TITLE_SUFFIX),
+        icons=ICON_LINKS,
+        css=_css("page.css", "nav.css") if has_posts else _css("page.css"),
+        author=text(config.AUTHOR),
+        nav=nav(None) + "\n" if has_posts else "",
     )
 
 
