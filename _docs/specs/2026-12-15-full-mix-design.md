@@ -23,5 +23,6 @@ writing listed on it, and a page of things he likes. Decisions, in the order he 
 - **His degrees left the homepage** ("my alma also isnt my sell"), as AMOS's pitch did: the line naming his two
   colleges went, and with it the Person's `alumniOf` (the 2026-12-05 blog design listed it), since the structured
   data says only what the page says. LinkedIn, linked from "Say hello", has them.
-- **His languages are not counted** ("i do speak but not amazingly all"): "I speak six languages and" went, so the
-  line is "I read economics for fun.". A count is a claim a reader can test.
+- **His languages are not counted** ("i do speak but not amazingly all"): "I speak six languages" went. A count is a
+  claim a reader can test; what is true is that he learns them ("make it like i learn languages for fun"). The line is
+  "I learn languages and read economics for fun.", one "for fun" for both ("econ will read similar").

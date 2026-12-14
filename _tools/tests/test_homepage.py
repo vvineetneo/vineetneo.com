@@ -337,9 +337,10 @@ class HimNotHisCV(unittest.TestCase):
             self.assertNotIn(word, self.main())
 
     def test_his_languages_are_not_counted(self):
-        """"i do speak but not amazingly all": a count is a claim to be tested, so the line keeps economics alone."""
+        """"i do speak but not amazingly all": a count is a claim to be tested. What is true is that he learns them,
+        for fun, as he reads economics: one "for fun" for both ("econ will read similar")."""
         self.assertNotIn("six languages", self.main())
-        self.assertIn("I read economics for fun.", self.main())
+        self.assertIn("I learn languages and read economics for fun.", self.main())
 
     def test_one_line_under_the_photos_leads_to_the_things_he_likes(self):
         after = self.main().split('<div class="pics">', 1)[1].split("</div>", 1)[1]
