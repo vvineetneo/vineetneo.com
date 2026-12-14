@@ -248,7 +248,7 @@ class Landmarks(unittest.TestCase):
     def test_the_name_nav_and_rule_are_the_header(self):
         """The name, the build's nav region and the pink rule sit in one <header> above <main>, the rule closing it, as
         on the blog's pages (test_site): on the page as it is, and with the nav the build adds once there are posts."""
-        for state, page in (("no posts", source()), ("with posts", inject_nav(source(), has_posts=True))):
+        for state, page in (("no posts", inject_nav(source(), has_posts=False)), ("with posts", inject_nav(source(), has_posts=True))):
             with self.subTest(state):
                 body = page[page.index("<body>"):]
                 self.assertEqual((body.count("<header>"), body.count("</header>")), (1, 1))
@@ -300,7 +300,7 @@ class Landmarks(unittest.TestCase):
                 if self.body and data.strip() and not self.held():
                     self.found.append(data.strip())
 
-        for state, page in (("no posts", source()), ("with posts", inject_nav(source(), has_posts=True))):
+        for state, page in (("no posts", inject_nav(source(), has_posts=False)), ("with posts", inject_nav(source(), has_posts=True))):
             parser = Outside()
             parser.feed(page)
             self.assertEqual(parser.found, [], f"outside every landmark ({state})")

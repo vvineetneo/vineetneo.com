@@ -48,6 +48,11 @@ a:focus-visible{background:#ff91a4;color:#111;text-decoration:none;outline:1px d
 .archive li{margin:0 0 4px}
 .when{white-space:nowrap}
 @media(max-width:560px){body{font-size:15px}#page{margin:24px auto}.post{font-size:15px}}
+#page{position:relative}
+#nav{margin:2px 0 0;font-size:13px}
+#nav strong[aria-current]{color:#111}
+#nav .sep{color:#666}
+@media(min-width:800px){#nav{position:absolute;top:0;right:100%;width:96px;margin:0 16px 0 0;padding-top:4px;text-align:right;line-height:24px}#nav a,#nav [aria-current]{display:block}#nav .sep{display:none}}
 </style>
 </head>
 <body>
@@ -55,6 +60,7 @@ a:focus-visible{background:#ff91a4;color:#111;text-decoration:none;outline:1px d
 
 <header>
 <p class="site"><a href="/">Vineet Maliakal</a></p>
+<nav id="nav" aria-label="Site"><a href="/">home</a><span class="sep" aria-hidden="true"> · </span><a href="/blog/">blog</a></nav>
 <hr>
 </header>
 

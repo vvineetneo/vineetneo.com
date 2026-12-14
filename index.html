@@ -110,14 +110,24 @@ html.lock .blade{animation-duration:.06s}
    pointer comes back the moment either is switched on, whatever the script has done */
 @media(forced-colors:active),(prefers-reduced-motion:reduce){html.drone-on,html.drone-on *{cursor:revert!important}#drone,#dot,#trail{display:none!important}}
 </style>
-<!-- nav-css --><!-- /nav-css -->
+<!-- nav-css -->
+<style>
+#page{position:relative}
+#nav{margin:2px 0 0;font-size:13px}
+#nav strong[aria-current]{color:#111}
+#nav .sep{color:#666}
+@media(min-width:800px){#nav{position:absolute;top:0;right:100%;width:96px;margin:0 16px 0 0;padding-top:4px;text-align:right;line-height:24px}#nav a,#nav [aria-current]{display:block}#nav .sep{display:none}}
+</style>
+<!-- /nav-css -->
 </head>
 <body>
 <div id="page">
 
 <header>
 <h1>Vineet Maliakal</h1>
-<!-- nav --><!-- /nav -->
+<!-- nav -->
+<nav id="nav" aria-label="Site"><strong aria-current="page">home</strong><span class="sep" aria-hidden="true"> · </span><a href="/blog/">blog</a></nav>
+<!-- /nav -->
 <hr>
 </header>
 <main>
