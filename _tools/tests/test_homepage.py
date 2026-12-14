@@ -336,6 +336,11 @@ class HimNotHisCV(unittest.TestCase):
         for word in ("BMS", "MBA", "Xavier", "Kozhikode"):
             self.assertNotIn(word, self.main())
 
+    def test_his_languages_are_not_counted(self):
+        """"i do speak but not amazingly all": a count is a claim to be tested, so the line keeps economics alone."""
+        self.assertNotIn("six languages", self.main())
+        self.assertIn("I read economics for fun.", self.main())
+
     def test_one_line_under_the_photos_leads_to_the_things_he_likes(self):
         after = self.main().split('<div class="pics">', 1)[1].split("</div>", 1)[1]
         self.assertTrue(after.lstrip().startswith('<p><a href="/likes/">More things I like</a></p>'), after[:120])
