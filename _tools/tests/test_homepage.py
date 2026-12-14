@@ -149,13 +149,12 @@ class Homepage(unittest.TestCase):
         for img in rest:
             self.assertNotIn("fetchpriority", img, img["src"])
 
-    def test_the_photo_grids_load_at_once(self):
-        """Both grids can show on the first screen: the second row's top, 881px down on a desktop, is inside a 1080p
-        window and a portrait tablet's, so neither row waits to be scrolled to."""
+    def test_the_photo_grids_wait_to_be_scrolled_to(self):
+        """His lines and his three pictures come first (2026-12-15), so the work's two grids sit below the first
+        screen and load as they are scrolled to."""
         self.assertEqual(len(self.page.grid_images), 6)
         for img in self.page.grid_images:
-            self.assertNotIn("loading", img, img["src"])
-            self.assertNotIn("decoding", img, img["src"])
+            self.assertEqual((img.get("loading"), img.get("decoding")), ("lazy", "async"), img["src"])
 
     def test_lazy_pictures_also_decode_off_the_main_thread(self):
         lazy = [img for img, _ in self.page.images if img.get("loading") == "lazy"]
