@@ -13,7 +13,8 @@ writing listed on it, and a page of things he likes. Decisions, in the order he 
 - **A normal pointer** ("keep a normal cursor dont need this drone thingy"). The favicons stay a small drone.
 - **Writing on the homepage:** the newest three posts, as the blog lists them. The build fills the region.
 - **Things I like** (`/likes/`, "things I like" in the nav, last): written by hand as the homepage is; the build
-  fills its nav, and puts it in every page's nav and in the sitemap. Short lists only, each line in his own words
-  from his notes or from what he said; the stories behind them (a match, a drive, a concert) go on the blog.
-  What his notes hold back stays off: health, money, family, named private people, a line that runs a business
-  down. A car's number plate is blurred. One photo at most per section.
+  fills its nav, and puts it in every page's nav and in the sitemap. It follows the homepage's rules ("minimal and
+  no reasoning no boast"): one plain line per kind of thing, names only, no reason given and no claim made; one row
+  of three photos, as on the homepage. Every name comes from his notes or from what he said. What his notes hold
+  back stays off: health, money, family, named private people, a line that runs a business down. The stories
+  behind the names go on the blog.

@@ -1,10 +1,10 @@
 # The blog's build
 
-The homepage, `index.html`, is written by hand. The blog is built: you write Markdown in `_blog/`, and
+The homepage, `index.html`, and the things-I-like page, `likes/index.html`, are written by hand. The blog is built: you write Markdown in `_blog/`, and
 `_tools/build.py` writes the HTML. It needs Python 3.9 or later and nothing installed.
 
 GitHub Pages never publishes a folder whose name starts with `_`, so `_blog/`, `_tools/` and `_docs/` stay off
-vineetneo.com, while the built files (`blog/`, `404.html`, `sitemap.xml`, `robots.txt` and the nav in `index.html`)
+vineetneo.com, while the built files (`blog/`, `404.html`, `sitemap.xml`, `robots.txt` and the nav in the two hand-written pages)
 are committed and go live. They are not secret, though: the repository is public on GitHub, so anything committed there, a draft
 included, can be read by anyone who looks. Keep a draft you don't want seen out of commits until it's ready.
 Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publishes.
@@ -179,4 +179,12 @@ when it is no lighter.
 - The tweets are text in a `<blockquote class="tweet">`, linked to X by their date, not screenshots. Links open in
   the same tab.
 
-`_tools/tests/test_homepage.py` checks each of these, except the canvas, which was checked in a browser.
+`_tools/tests/test_homepage.py` checks each of these.
+
+## The things-I-like page
+
+`likes/index.html` follows the homepage's rules ("minimal and no reasoning no boast", his words): one plain line per
+kind of thing, names only, no reason given and nothing that boasts, and one row of three photos. The build fills its
+nav and lists it in the sitemap after the homepage; while the page exists, every page's nav ends on "things I like".
+Its photos follow the homepage's: a lighter WebP copy of the same size, the file's shape, and lazy loading.
+`_tools/tests/test_likes.py` checks its head and its photos.

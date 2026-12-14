@@ -1,5 +1,5 @@
-"""The things-I-like page, likes/index.html, written by hand as the homepage is: its head, its pictures and the
-contents line at its top. The build fills its nav (test_site.Likes)."""
+"""The things-I-like page, likes/index.html, written by hand as the homepage is: its head and its pictures. The
+build fills its nav (test_site.Likes)."""
 
 import json
 import re
@@ -71,10 +71,6 @@ class Likes(unittest.TestCase):
             self.assertEqual(source.get("type"), "image/webp")
             self.assertTrue(img.get("alt"), img["src"])
             self.assertEqual((img.get("loading"), img.get("decoding")), ("lazy", "async"), img["src"])
-
-    def test_the_contents_line_names_every_section_in_order(self):
-        sections = [a["id"] for t, a in self.tags if t == "h2"]
-        self.assertEqual(re.findall(r'<a href="#([^"]+)">', self.source), sections)
 
 
 if __name__ == "__main__":
