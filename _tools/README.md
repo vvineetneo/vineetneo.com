@@ -144,7 +144,7 @@ through a link. The same goes for `_tools/out/` and the teasers in it; what a li
 - **The homepage's head** is written by hand, outside the build's two nav regions: the canonical address, Open
   Graph and Twitter tags, the three icon links, and the structured data (a WebSite named "Vineet Maliakal", and a
   ProfilePage whose Person says only what the page says: the name, the address, the photo, the X, LinkedIn,
-  Instagram and Substack links from "Say hello", the two colleges and AMOS Aerospace). If one of those changes on
+  Instagram and Substack links from "Say hello", and AMOS Aerospace). If one of those changes on
   the page (a new link, a new job), change the structured data with it; the tests check each fact is on the page.
 - **404.html** is built at the root from `_tools/templates/404.html`: the name linking home, the nav once there are
   posts, "Not found." and a link to the homepage. GitHub Pages serves it for any address with nothing behind it, at
@@ -186,5 +186,6 @@ when it is no lighter.
 `likes/index.html` follows the homepage's rules ("minimal and no reasoning no boast", his words): one plain line per
 kind of thing, names only, no reason given and nothing that boasts, and one row of three photos. The build fills its
 nav and lists it in the sitemap after the homepage; while the page exists, every page's nav ends on "things I like".
+The homepage leads to it twice: the nav, and the line "More things I like" under its photos.
 Its photos follow the homepage's: a lighter WebP copy of the same size, the file's shape, and lazy loading.
 `_tools/tests/test_likes.py` checks its head and its photos.

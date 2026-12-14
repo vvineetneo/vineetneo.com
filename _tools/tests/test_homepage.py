@@ -325,5 +325,22 @@ class WhatHeBelieves(unittest.TestCase):
         self.assertEqual(re.search(r"<p>(.*?)</p>", main, re.S).group(1), "<i>A man who waits for the perfect shot dies with a full mag.</i>")
 
 
+class HimNotHisCV(unittest.TestCase):
+    """His word, 2026-12-15: his work and his schools are not his sell. AMOS is one of his lines, and his degrees are
+    on LinkedIn, linked from "Say hello", not on the page."""
+
+    def main(self):
+        return source().split("<main>", 1)[1].split("</main>", 1)[0]
+
+    def test_the_page_names_no_degree(self):
+        for word in ("BMS", "MBA", "Xavier", "Kozhikode"):
+            self.assertNotIn(word, self.main())
+
+    def test_one_line_under_the_photos_leads_to_the_things_he_likes(self):
+        after = self.main().split('<div class="pics">', 1)[1].split("</div>", 1)[1]
+        self.assertTrue(after.lstrip().startswith('<p><a href="/likes/">More things I like</a></p>'), after[:120])
+        self.assertTrue((ROOT / "likes" / "index.html").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()

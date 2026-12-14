@@ -141,7 +141,7 @@ class Homepage(unittest.TestCase):
 
     def test_person_says_only_what_the_page_says(self):
         person = self.graph()["ProfilePage"]["mainEntity"]
-        self.assertEqual(set(person), {"@type", "@id", "name", "url", "image", "sameAs", "alumniOf", "worksFor"})
+        self.assertEqual(set(person), {"@type", "@id", "name", "url", "image", "sameAs", "worksFor"})
         self.assertIn(person["name"], self.words)
         self.assertEqual(person["sameAs"], config.SAME_AS)
         for url in person["sameAs"]:
@@ -149,8 +149,6 @@ class Homepage(unittest.TestCase):
         image = _local(person["image"])
         self.assertIn(image, {a.get("src") for t, a in self.page.tags if t == "img"})
         self.assertIn(image, self.files)
-        for school in person["alumniOf"]:
-            self.assertIn(school["name"], self.words)
         self.assertIn(person["worksFor"]["name"], self.words)
         self.assertIn(person["worksFor"]["url"], self.hrefs)
 

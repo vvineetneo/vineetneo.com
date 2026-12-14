@@ -18,3 +18,8 @@ writing listed on it, and a page of things he likes. Decisions, in the order he 
   of three photos, as on the homepage. Every name comes from his notes or from what he said. What his notes hold
   back stays off: health, money, family, named private people, a line that runs a business down. The stories
   behind the names go on the blog.
+- **One line leads to it from the homepage** ("one line cta to things i like"): "More things I like", under the
+  photo row that ends on the Diet Coke wall, so it reads on from "I love Diet Coke.".
+- **His degrees left the homepage** ("my alma also isnt my sell"), as AMOS's pitch did: the line naming his two
+  colleges went, and with it the Person's `alumniOf` (the 2026-12-05 blog design listed it), since the structured
+  data says only what the page says. LinkedIn, linked from "Say hello", has them.
