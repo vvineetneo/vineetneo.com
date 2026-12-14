@@ -144,7 +144,7 @@ through a link. The same goes for `_tools/out/` and the teasers in it; what a li
 - **The homepage's head** is written by hand, outside the build's two nav regions: the canonical address, Open
   Graph and Twitter tags, the three icon links, and the structured data (a WebSite named "Vineet Maliakal", and a
   ProfilePage whose Person says only what the page says: the name, the address, the photo, the X, LinkedIn,
-  Instagram and Substack links from "Say hello", and AMOS Aerospace). If one of those changes on
+  Instagram and Substack links on the page, and AMOS Aerospace). If one of those changes on
   the page (a new link, a new job), change the structured data with it; the tests check each fact is on the page.
 - **404.html** is built at the root from `_tools/templates/404.html`: the name linking home, the nav once there are
   posts, "Not found." and a link to the homepage. GitHub Pages serves it for any address with nothing behind it, at
@@ -169,15 +169,18 @@ when it is no lighter.
 ## Editing the homepage by hand
 
 - Everything under the pink rule sits inside `<main>`, so screen readers can jump to it. Put a new paragraph or
-  picture inside it. The name, the nav (where the build puts it) and the pink rule sit in the `<header>` above it.
-  Put nothing outside those two: a screen reader moving by landmark would skip it.
+  picture inside it. The name, the nav (where the build puts it) and the pink rule sit in the `<header>` above it,
+  and the `<footer>` closes the page as the blog's pages do: a second pink rule and "Say hello" (the two emails,
+  WhatsApp, LinkedIn and Instagram), one kind a line, so nothing wraps on a phone. Put nothing outside those three:
+  a screen reader moving by landmark would skip it.
 - A link around a picture uses the class `zoom` (opens it big) or `shot`. These links drop the pink hover fill,
   and keyboard focus draws a ring around the picture instead. A new kind of picture link needs its class in the
   stylesheet's `:hover` and `:focus-visible` rules for them.
 - The script tells screen readers that a `zoom` link opens a dialog. Don't add `aria-haspopup` by hand.
 - The pointer is the system's own. The drone that once stood in for it went on 2026-12-15, at his word.
 - The tweets are text in a `<blockquote class="tweet">`, linked to X by their date, not screenshots. Links open in
-  the same tab.
+  the same tab. They end on "More on X", and "Writing" ends on "New posts by email on Substack", the blog's own
+  words: each outside link stands with what it is for.
 
 `_tools/tests/test_homepage.py` checks each of these.
 

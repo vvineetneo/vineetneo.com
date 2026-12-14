@@ -188,7 +188,8 @@ class Targets(unittest.TestCase):
 class Landmarks(unittest.TestCase):
     def test_main_holds_the_content(self):
         """Screen readers jump to the content by its landmark. <main> sits inside #page, so the layout is the same, and
-        holds every paragraph and picture; the name and the build's nav stay above it (test_repo checks the nav)."""
+        holds every paragraph and picture but the footer's; the name and the build's nav stay above it (test_repo
+        checks the nav)."""
         class Main(HTMLParser):
             def __init__(self):
                 super().__init__()
@@ -200,7 +201,7 @@ class Landmarks(unittest.TestCase):
                     self.parents.append(self.page)
                 if tag == "div" and dict(attrs).get("id") == "page":
                     self.page = True
-                if tag == "main" or self.depth:
+                if tag in ("main", "footer") or self.depth:
                     self.depth += tag not in ("img", "source", "br", "hr")
                 elif tag in ("p", "img", "figure"):
                     self.outside.append(tag)
@@ -214,7 +215,7 @@ class Landmarks(unittest.TestCase):
         parser.feed(source())
         self.assertEqual(parser.mains, 1)
         self.assertEqual(parser.parents, [True], "<main> is not inside #page")
-        self.assertEqual(parser.outside, [], "paragraphs or pictures outside <main>")
+        self.assertEqual(parser.outside, [], "paragraphs or pictures outside <main> and the footer")
 
     def test_the_name_nav_and_rule_are_the_header(self):
         """The name, the build's nav region and the pink rule sit in one <header> above <main>, the rule closing it, as
@@ -346,6 +347,35 @@ class HimNotHisCV(unittest.TestCase):
         after = self.main().split('<div class="pics">', 1)[1].split("</div>", 1)[1]
         self.assertTrue(after.lstrip().startswith('<p><a href="/likes/">More things I like</a></p>'), after[:120])
         self.assertTrue((ROOT / "likes" / "index.html").is_file())
+
+
+class TheEnd(unittest.TestCase):
+    """His word, 2026-12-15, of the end of the page on a phone ("the footer is a bit messy"): "the three tweets can have
+    the x link … writing can have the subtack link the rest canbe footer"."""
+
+    def test_writing_ends_on_substack_in_the_blogs_words(self):
+        after = source().split("<!-- /posts -->", 1)[1]
+        self.assertTrue(after.lstrip().startswith(
+            '<p class="more"><a href="https://vineetneo.substack.com">New posts by email on Substack</a></p>'), after[:120])
+
+    def test_the_tweets_end_on_x(self):
+        main = source().split("<main>", 1)[1].split("</main>", 1)[0]
+        after = main.rsplit("</blockquote>", 1)[1]
+        self.assertEqual(after.strip(), '<p class="more"><a href="https://x.com/vineetneo">More on X</a></p>')
+
+    def test_the_footer_says_hello_under_a_pink_rule_as_the_blogs_pages_do(self):
+        body = source().split("<body>", 1)[1]
+        self.assertEqual((body.count("<footer>"), body.count("</footer>")), (1, 1))
+        footer = body.split("<footer>", 1)[1].split("</footer>", 1)[0]
+        self.assertLess(body.index("</main>"), body.index("<footer>"))
+        self.assertTrue(footer.lstrip().startswith('<hr class="end">'))
+        self.assertTrue(body.split("</footer>", 1)[1].lstrip().startswith("</div>"), "the footer closes #page")
+        hrefs = re.findall(r'href="([^"]+)"', footer)
+        self.assertEqual(hrefs, ["mailto:vineetmaliakal@gmail.com", "mailto:vineet@automicrouas.com",
+                                 "https://wa.me/919492202020", "https://www.linkedin.com/in/vineetneo",
+                                 "https://www.instagram.com/vineetneo/"])
+        self.assertIn("Say hello:", footer)
+        self.assertNotIn("Say hello", source().split("<main>", 1)[1].split("</main>", 1)[0])
 
 
 if __name__ == "__main__":

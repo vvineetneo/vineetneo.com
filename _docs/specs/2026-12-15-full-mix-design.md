@@ -26,3 +26,7 @@ writing listed on it, and a page of things he likes. Decisions, in the order he 
 - **His languages are not counted** ("i do speak but not amazingly all"): "I speak six languages" went. A count is a
   claim a reader can test; what is true is that he learns them ("make it like i learn languages for fun"). The line is
   "I learn languages and read economics for fun.", one "for fun" for both ("econ will read similar").
+- **The page's end, on a phone** ("the footer is a bit messy … the three tweets can have the x link … writing can have
+  the subtack link the rest canbe footer"): "Writing" ends on "New posts by email on Substack", the tweets on "More on
+  X", and a footer under a second pink rule says hello, one kind a line (his email, the work one, then WhatsApp,
+  LinkedIn and Instagram), as the blog's pages end. The one line of seven links wrapped three ways on a phone.
