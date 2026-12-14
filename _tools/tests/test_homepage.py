@@ -371,10 +371,11 @@ class TheEnd(unittest.TestCase):
         self.assertTrue(footer.lstrip().startswith('<hr class="end">'))
         self.assertTrue(body.split("</footer>", 1)[1].lstrip().startswith("</div>"), "the footer closes #page")
         hrefs = re.findall(r'href="([^"]+)"', footer)
-        self.assertEqual(hrefs, ["mailto:vineetmaliakal@gmail.com", "mailto:vineet@automicrouas.com",
+        self.assertEqual(hrefs, ["mailto:vineetmaliakal@gmail.com", "mailto:vineet@amosaerospace.com",
                                  "https://wa.me/919492202020", "https://www.linkedin.com/in/vineetneo",
                                  "https://www.instagram.com/vineetneo/"])
         self.assertIn("Say hello:", footer)
+        self.assertNotIn("automicrouas", source(), "his old work address keeps working, but the page gives the new one")
         self.assertNotIn("Say hello", source().split("<main>", 1)[1].split("</main>", 1)[0])
 
 

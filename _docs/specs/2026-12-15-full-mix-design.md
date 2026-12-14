@@ -30,3 +30,6 @@ writing listed on it, and a page of things he likes. Decisions, in the order he 
   the subtack link the rest canbe footer"): "Writing" ends on "New posts by email on Substack", the tweets on "More on
   X", and a footer under a second pink rule says hello, one kind a line (his email, the work one, then WhatsApp,
   LinkedIn and Instagram), as the blog's pages end. The one line of seven links wrapped three ways on a phone.
+- **His work address is vineet@amosaerospace.com** ("erstwhile email is @automicrouas.com but now it is
+  @amosaerospace.com"; "go for it"). The page gives the new one alone; the old one keeps working behind it, read in
+  the same place, so nobody who has it is cut off. No phone number on the site: WhatsApp is enough ("whatsapp is fine").
