@@ -130,7 +130,7 @@ through a link. The same goes for `_tools/out/` and the teasers in it; what a li
 ## The icons, the share card and the 404 page
 
 - **Favicons.** `favicon.svg`, `favicon.ico` (16 and 32 px) and `apple-touch-icon.png` (180 px, on white) sit at the
-  site's root. They are the homepage's drone cursor, simplified to read at 16 px: the pink body, the black arms and
+  site's root. They are a small drone, drawn to read at 16 px: the pink body, the black arms and
   four rotors, no blades. `_tools/make_icons.py` draws all three from one set of numbers; change the drawing there
   and run it again, never edit the files. A test fails if `favicon.svg` no longer matches the script.
 - **The share card.** `img/og-default.png`, 1200 x 630: the name in Verdana bold, the pink rule, "I've been flying
@@ -175,9 +175,7 @@ when it is no lighter.
   and keyboard focus draws a ring around the picture instead. A new kind of picture link needs its class in the
   stylesheet's `:hover` and `:focus-visible` rules for them.
 - The script tells screen readers that a `zoom` link opens a dialog. Don't add `aria-haspopup` by hand.
-- The drone pointer stands down in high contrast, for reduced motion and when the canvas can't draw, and the system
-  pointer stays. It follows a mouse or a pen, never a finger. The "normal cursor" link after Say hello turns it
-  off on that visitor's device (and back on); it shows only where the drone can fly.
+- The pointer is the system's own. The drone that once stood in for it went on 2026-12-15, at his word.
 - The tweets are text in a `<blockquote class="tweet">`, linked to X by their date, not screenshots. Links open in
   the same tab.
 

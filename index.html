@@ -80,7 +80,7 @@ a.zoom:hover,a.shot:hover{background:none}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 20px}
 .grid img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover}
 .ship img{aspect-ratio:16/9}
-.pics{display:flex;gap:8px;align-items:flex-end;margin:0 0 20px}
+.pics{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin:0 0 20px}
 .pics img{display:block;height:150px;width:auto}
 .writing{margin:0 0 20px;padding-left:20px}
 .when{font-size:11px;color:#666;white-space:nowrap}
@@ -93,24 +93,7 @@ dialog::backdrop{background:rgba(255,145,164,.88)}
 dialog img{display:block;max-width:94vw;max-height:84vh;width:auto;height:auto;border:0}
 dialog form{margin:0;padding:3px 8px;font-size:11px;text-align:right}
 dialog button{font:inherit;background:none;border:0;padding:0;color:#c2314c;text-decoration:underline;cursor:pointer}
-@media(max-width:560px){body{font-size:15px}#page{margin:24px auto}.pics img{height:96px}.flags{white-space:normal}}
-
-/* the one thing from 2026: the pointer is a drone */
-#drone,#dot,#trail{display:none;position:fixed;left:0;top:0;pointer-events:none}
-html.drone-on,html.drone-on *{cursor:none!important}
-html.drone-on #drone,html.drone-on #dot,html.drone-on #trail{display:block}
-#trail{width:100vw;height:100vh;z-index:2147483645}
-#drone{width:40px;height:40px;opacity:0;transition:opacity .2s;z-index:2147483646;will-change:transform}
-#dot{width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#ff91a4;box-shadow:0 0 0 1.5px #111;opacity:0;z-index:2147483647;transition:width .15s,height .15s,margin .15s,background .15s,opacity .2s}
-html.lock #dot{width:22px;height:22px;margin:-11px 0 0 -11px;background:rgba(255,145,164,.3)}
-.blade{transform-box:fill-box;transform-origin:center;animation:spin .12s linear infinite}
-html.lock .blade{animation-duration:.06s}
-@keyframes spin{to{transform:rotate(360deg)}}
-.ping{position:fixed;width:10px;height:10px;margin:-5px 0 0 -5px;border:2px solid #ff91a4;border-radius:50%;pointer-events:none;z-index:2147483647;animation:ping .5s ease-out forwards}
-@keyframes ping{to{transform:scale(5);opacity:0}}
-/* in forced colours (high contrast) the dot loses its fill and ring, and reduced motion asks for no drone: the system
-   pointer comes back the moment either is switched on, whatever the script has done */
-@media(forced-colors:active),(prefers-reduced-motion:reduce){html.drone-on,html.drone-on *{cursor:revert!important}#drone,#dot,#trail{display:none!important}}
+@media(max-width:560px){body{font-size:15px}#page{margin:24px auto}.pics img{height:92px}.flags{white-space:normal}}
 </style>
 <!-- nav-css -->
 <style>
@@ -134,7 +117,7 @@ html.lock .blade{animation-duration:.06s}
 </header>
 <main>
 
-<p><i>Half-baked is better than a recipe.</i></p>
+<p><i>A man who waits for the perfect shot dies with a full mag.</i></p>
 
 <p>I run <a href="https://amosaerospace.com">AMOS Aerospace</a>. We design, build and source hardware for founders and companies in drones, aerospace and space.<br>
 These days, <a href="https://amosaerospace.com/insights/amos-designs-now-fly-under-other-brands">our designs fly under other brands</a>.</p>
@@ -162,12 +145,12 @@ I did a BMS at St. Xavier's College, Kolkata, and an Executive MBA at IIM Kozhik
 Delhi is home, Bengaluru is where I get the most done, and I work out of Hyderabad, right in between.<br>
 I've been flying drones since I was seven.<br>
 I've been to every state in India <span aria-hidden="true">🇮🇳</span> and to <span class="flags" role="img" title="Türkiye, Greece, Belgium, the Netherlands, France, Monaco, Italy, Switzerland, Nepal, Thailand, China, Hong Kong and England" aria-label="Türkiye, Greece, Belgium, the Netherlands, France, Monaco, Italy, Switzerland, Nepal, Thailand, China, Hong Kong and England">🇹🇷🇬🇷🇧🇪🇳🇱🇫🇷🇲🇨🇮🇹🇨🇭🇳🇵🇹🇭🇨🇳🇭🇰🏴󠁧󠁢󠁥󠁮󠁧󠁿</span>.<br>
-I speak six languages and read economics for fun.<br>
-I love Diet Coke.
+I speak six languages and read economics for fun.
 </p>
 <div class="pics">
 <figure><a class="zoom" href="img/kid-flying.jpg"><picture><source srcset="img/kid-flying.webp" type="image/webp"><img src="img/kid-flying.jpg" width="217" height="150" loading="lazy" decoding="async" alt="Vineet as a boy with a radio transmitter, next to his dad holding a white model jet"></picture></a></figure>
 <figure><a class="zoom" href="img/me-now.jpg"><img src="img/me-now.jpg" width="120" height="150" loading="lazy" decoding="async" alt="Vineet, smiling, at a restaurant"></a></figure>
+<figure><a class="zoom" href="img/diet-coke-wall.jpg"><picture><source srcset="img/diet-coke-wall.webp" type="image/webp"><img src="img/diet-coke-wall.jpg" width="150" height="150" loading="lazy" decoding="async" alt="A glass cabinet on Vineet's wall, full of empty Diet Coke cans"></picture></a><figcaption>I love Diet Coke.</figcaption></figure>
 </div>
 
 <!-- posts -->
@@ -181,120 +164,32 @@ I love Diet Coke.
 <blockquote class="tweet"><p>if you're a MUFC fan you automatically understand that happiness is a choice</p><p class="by">@vineetneo, <a href="https://x.com/vineetneo/status/2003478674147094824">23 December 2025</a></p></blockquote>
 <blockquote class="tweet"><p>Dear Class of 2020, you thought you were gonna graduate? hahahahahahahhahahahahahaha #covid19 #corona</p><p class="by">@vineetneo, <a href="https://x.com/vineetneo/status/1238858552384471041">14 March 2020</a></p></blockquote>
 
-<p style="margin-top:20px">Say hello: <a href="mailto:vineetmaliakal@gmail.com">vineetmaliakal@gmail.com</a> · <a href="mailto:vineet@automicrouas.com">vineet@automicrouas.com</a> (work) · <a href="https://wa.me/919492202020">WhatsApp</a> · <a href="https://www.linkedin.com/in/vineetneo">LinkedIn</a> · <a href="https://x.com/vineetneo">X</a> · <a href="https://www.instagram.com/vineetneo/">Instagram</a> · <a href="https://vineetneo.substack.com">Substack</a><span id="cur" hidden> · <a href="#" id="plain">normal cursor</a></span></p>
+<p style="margin-top:20px">Say hello: <a href="mailto:vineetmaliakal@gmail.com">vineetmaliakal@gmail.com</a> · <a href="mailto:vineet@automicrouas.com">vineet@automicrouas.com</a> (work) · <a href="https://wa.me/919492202020">WhatsApp</a> · <a href="https://www.linkedin.com/in/vineetneo">LinkedIn</a> · <a href="https://x.com/vineetneo">X</a> · <a href="https://www.instagram.com/vineetneo/">Instagram</a> · <a href="https://vineetneo.substack.com">Substack</a></p>
 
 </main>
 </div>
 
 <dialog id="big" aria-label="Enlarged picture"><form method="dialog"><button>close</button></form><div id="bigIn"></div></dialog>
 
-<canvas id="trail" aria-hidden="true"></canvas>
-<div id="drone" aria-hidden="true"><svg viewBox="-20 -20 40 40" width="40" height="40">
-<path d="M-11-11L11 11M11-11L-11 11" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>
-<g fill="rgba(255,255,255,.65)" stroke="#111" stroke-width="1"><circle cx="-11" cy="-11" r="6.5"/><circle cx="11" cy="-11" r="6.5"/><circle cx="-11" cy="11" r="6.5"/><circle cx="11" cy="11" r="6.5"/></g>
-<g stroke="#111" stroke-width="1.6" stroke-linecap="round"><path class="blade" d="M-16.5-11h11"/><path class="blade" d="M5.5-11h11"/><path class="blade" d="M-16.5 11h11"/><path class="blade" d="M5.5 11h11"/></g>
-<rect x="-5" y="-5" width="10" height="10" rx="2.5" fill="#ff91a4" stroke="#111" stroke-width="1.5"/>
-<circle cx="0" cy="-2.6" r="1.3" fill="#111"/>
-</svg></div>
-<div id="dot" aria-hidden="true"></div>
 
 <script>
 (function () {
-  var root = document.documentElement;
-  var drone = document.getElementById('drone'), dot = document.getElementById('dot');
-  var cv = document.getElementById('trail'), cx = null, flying = false, zoomed = false;
-  /* the drone hides the system's pointer only while it flies, and not while a picture is open */
-  var show = function () { root.classList.toggle('drone-on', flying && !zoomed); };
-
   /* pictures open big; a screen reader is told so only here, since without the script the link goes to the picture */
   var d = document.getElementById('big'), box = document.getElementById('bigIn');
-  if (d && d.showModal) {
-    document.querySelectorAll('a.zoom').forEach(function (a) {
-      a.setAttribute('aria-haspopup', 'dialog');
-      a.addEventListener('click', function (e) {
-        e.preventDefault();
-        var img = a.querySelector('img'), el = document.createElement('img'), href = a.getAttribute('href');
-        /* the copy the page already loaded (WebP where the browser took it), so nothing downloads twice */
-        el.src = img && img.currentSrc && img.getAttribute('src') === href ? img.currentSrc : href;
-        el.alt = img ? img.alt : '';
-        box.innerHTML = ''; box.appendChild(el); zoomed = true; show(); d.showModal();
-      });
+  if (!d || !d.showModal) return;
+  document.querySelectorAll('a.zoom').forEach(function (a) {
+    a.setAttribute('aria-haspopup', 'dialog');
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      var img = a.querySelector('img'), el = document.createElement('img'), href = a.getAttribute('href');
+      /* the copy the page already loaded (WebP where the browser took it), so nothing downloads twice */
+      el.src = img && img.currentSrc && img.getAttribute('src') === href ? img.currentSrc : href;
+      el.alt = img ? img.alt : '';
+      box.innerHTML = ''; box.appendChild(el); d.showModal();
     });
-    d.addEventListener('click', function (e) { if (e.target === d || e.target.tagName === 'IMG') d.close(); });
-    d.addEventListener('close', function () { box.innerHTML = ''; zoomed = false; show(); });
-  }
-
-  /* the pointer: a drone that chases your mouse or pen, banks into turns and leaves a light trail. It flies for a
-     pointer that hovers, and stands down for reduced motion and in forced colours (high contrast), where the system's
-     pointer is the one to keep. It follows each of these as it changes, and hides the system's pointer only once it
-     can draw. */
-  var fine = matchMedia('(hover: hover) and (pointer: fine)');
-  var calm = matchMedia('(prefers-reduced-motion: reduce)');
-  var forced = matchMedia('(forced-colors: active)');
-  var mx = -200, my = -200, x = -200, y = -200, vx = 0, vy = 0, tilt = 0, live = false, last = 0, raf = 0;
-  var size = function () { var r = Math.min(2, window.devicePixelRatio || 1); cv.width = innerWidth * r; cv.height = innerHeight * r; cx.setTransform(r, 0, 0, r, 0, 0); };
-  var hide = function () { live = false; drone.style.opacity = dot.style.opacity = 0; };
-  var listen = function () {
-    addEventListener('resize', size);
-    addEventListener('pointermove', function (e) {
-      if (!flying || e.pointerType === 'touch') return; /* a mouse or a pen; a finger has no pointer to replace */
-      mx = e.clientX; my = e.clientY;
-      if (!live) { if (x < -100) { x = mx + 22; y = my + 24; } live = true; drone.style.opacity = dot.style.opacity = 1; }
-      dot.style.transform = 'translate(' + mx + 'px,' + my + 'px)';
-    }, { passive: true });
-    document.addEventListener('mouseleave', hide);
-    document.addEventListener('pointerover', function (e) { root.classList.toggle('lock', !!(e.target.closest && e.target.closest('a,button'))); });
-    addEventListener('pointerdown', function (e) {
-      if (!flying) return;
-      var p = document.createElement('i'); p.className = 'ping';
-      p.style.left = e.clientX + 'px'; p.style.top = e.clientY + 'px';
-      document.body.appendChild(p); setTimeout(function () { p.remove(); }, 520);
-    });
-  };
-  var frame = function (now) {
-    var dt = Math.min(2, (now - last) / 16.7); last = now;
-    var tx = mx + 22, ty = my + 24 + Math.sin(now / 380) * 2.5;
-    vx = (vx + (tx - x) * 0.06 * dt) * Math.pow(0.78, dt);
-    vy = (vy + (ty - y) * 0.06 * dt) * Math.pow(0.78, dt);
-    x += vx * dt; y += vy * dt;
-    tilt += (Math.max(-30, Math.min(30, vx * 2.4)) - tilt) * 0.18;
-    drone.style.transform = 'translate(' + (x - 20).toFixed(1) + 'px,' + (y - 20).toFixed(1) + 'px) rotate(' + tilt.toFixed(1) + 'deg)';
-    cx.globalCompositeOperation = 'destination-out';
-    cx.fillStyle = 'rgba(0,0,0,.09)'; cx.fillRect(0, 0, innerWidth, innerHeight);
-    cx.globalCompositeOperation = 'source-over';
-    if (live && Math.abs(vx) + Math.abs(vy) > 0.8) { cx.fillStyle = 'rgba(255,145,164,.9)'; cx.beginPath(); cx.arc(x, y, 1.7, 0, 6.2832); cx.fill(); }
-    raf = requestAnimationFrame(frame);
-  };
-  /* a switch back to the system's pointer, remembered on this device, shown only where the drone can fly */
-  var off = false, cur = document.getElementById('cur'), plain = document.getElementById('plain');
-  try { off = localStorage.getItem('cursor') === 'plain'; } catch (err) {}
-  plain.addEventListener('click', function (e) {
-    e.preventDefault(); off = !off;
-    try { if (off) localStorage.setItem('cursor', 'plain'); else localStorage.removeItem('cursor'); } catch (err) {}
-    check();
   });
-  var check = function () {
-    var can = fine.matches && !calm.matches && !forced.matches;
-    cur.hidden = !can; plain.textContent = off ? 'drone cursor' : 'normal cursor';
-    var fly = can && !off;
-    if (fly && !cx) {
-      try { cx = cv.getContext('2d'); if (cx) size(); } catch (err) { cx = null; }
-      if (cx) listen();
-    }
-    fly = fly && !!cx;
-    if (fly === flying) return;
-    flying = fly;
-    if (flying) {
-      /* from the start again: the drone appears beside the pointer at its next move */
-      mx = my = x = y = -200; vx = vy = tilt = 0;
-      frame(last = performance.now());
-    } else {
-      cancelAnimationFrame(raf); hide(); cx.clearRect(0, 0, innerWidth, innerHeight);
-    }
-    show();
-  };
-  [fine, calm, forced].forEach(function (m) { if (m.addEventListener) m.addEventListener('change', check); else m.addListener(check); });
-  check();
+  d.addEventListener('click', function (e) { if (e.target === d || e.target.tagName === 'IMG') d.close(); });
+  d.addEventListener('close', function () { box.innerHTML = ''; });
 })();
 </script>
 </body>

@@ -1,5 +1,5 @@
 """The homepage, which is written by hand: its pictures (every file is there, every <img> carries its size, the load
-hints stay where they belong), the drone that stands in for the pointer, and the landmarks, targets and focus a visitor
+hints stay where they belong), the system's own pointer, and the landmarks, targets and focus a visitor
 on a keyboard, a screen reader or a high-contrast theme relies on."""
 
 import re
@@ -69,7 +69,7 @@ def stylesheet():
 
 
 def script():
-    """The inline script: the zoom and the drone (the JSON-LD script has a type and is not matched)."""
+    """The inline script, which opens pictures big (the JSON-LD script has a type and is not matched)."""
     return re.search(r"<script>(.*?)</script>", source(), re.S).group(1)
 
 
@@ -165,42 +165,14 @@ class Homepage(unittest.TestCase):
 
 
 class Pointer(unittest.TestCase):
-    """The drone stands in for the system's pointer only where it can: a mouse or a pen, a canvas to draw on, and
-    neither forced colours nor reduced motion. Its behaviour in a browser was measured over CDP; these check the code
-    that gives it."""
+    """The pointer is the system's own. He asked for it on 2026-12-15 ("keep a normal cursor dont need this drone
+    thingy"): the drone that stood in for it, its trail and its switch are gone, and nothing hides the system's."""
 
-    def test_forced_colours_and_reduced_motion_put_the_system_pointer_back(self):
-        """In forced colours (Windows High Contrast) the dot loses its fill and its ring, and on a dark theme the
-        drone's black lines vanish too, so a mouse user is left with no pointer at all. The stylesheet itself puts the
-        pointer back and hides the drone, for forced colours and for reduced motion, the moment either is switched
-        on."""
-        for feature in ("forced-colors:active", "prefers-reduced-motion:reduce"):
-            hidden = reverted = False
-            for media, selectors, declarations in css_rules(stylesheet()):
-                if media is None or feature not in media:
-                    continue
-                if {"#drone", "#dot", "#trail"} <= set(selectors) and declarations.get("display") == "none!important":
-                    hidden = True
-                if {"html.drone-on", "html.drone-on *"} <= set(selectors) \
-                        and declarations.get("cursor") == "revert!important":
-                    reverted = True
-            self.assertTrue(hidden, f"#drone, #dot and #trail are not hidden under {feature}")
-            self.assertTrue(reverted, f"the system pointer is not put back under {feature}")
-
-    def test_the_script_follows_each_preference_as_it_changes(self):
-        """The script, not only the stylesheet, stands the drone down: it reads forced colours as well as reduced
-        motion and the kind of pointer, and follows each as it changes, never a value read once at load."""
-        code = script()
-        for query in ("(hover: hover) and (pointer: fine)", "(prefers-reduced-motion: reduce)",
-                      "(forced-colors: active)"):
-            self.assertIn(f"matchMedia('{query}')", code)
-        self.assertNotRegex(code, r"matchMedia\('[^']*'\)\.matches", "a preference read once at load")
-        self.assertIn("'change'", code)
-
-    def test_a_pen_moves_the_drone_and_only_touch_is_ignored(self):
-        """With the system pointer hidden, a pen that the drone ignores leaves no pointer at all. A finger has no
-        hovering pointer to replace, so touch is the one kind left out."""
-        self.assertEqual(re.findall(r"pointerType\s*([!=]==?)\s*'(\w+)'", script()), [("===", "touch")])
+    def test_nothing_draws_or_hides_the_pointer(self):
+        page = source()
+        self.assertNotIn("cursor:none", "".join(stylesheet().split()))
+        for leftover in ('id="drone"', 'id="dot"', 'id="trail"', 'id="cur"', "drone-on", "pointermove"):
+            self.assertNotIn(leftover, page, leftover)
 
 
 class Targets(unittest.TestCase):
@@ -309,7 +281,7 @@ class Landmarks(unittest.TestCase):
         """A zoom link opens a dialog only when the script has given it one (showModal), so the script, not the markup,
         says so: without the script the link simply goes to the picture."""
         code = script()
-        branch = code[code.index("d.showModal) {"):code.index("/* the pointer")]
+        branch = code[code.index("if (!d || !d.showModal) return;"):]
         self.assertIn("a.setAttribute('aria-haspopup', 'dialog')", branch)
         self.assertNotIn("aria-haspopup", source().replace(code, ""))
 
@@ -351,7 +323,7 @@ class WhatHeBelieves(unittest.TestCase):
     def test_the_page_opens_on_what_he_believes(self):
         """Under the pink rule, before anything about his work: one line he believes, in his own words."""
         main = source().split("<main>", 1)[1]
-        self.assertEqual(re.search(r"<p>(.*?)</p>", main, re.S).group(1), "<i>Half-baked is better than a recipe.</i>")
+        self.assertEqual(re.search(r"<p>(.*?)</p>", main, re.S).group(1), "<i>A man who waits for the perfect shot dies with a full mag.</i>")
 
 
 if __name__ == "__main__":
