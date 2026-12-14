@@ -46,6 +46,12 @@ class Repository(unittest.TestCase):
             self.assertLess(page.index(marker), page.index("</main>"), marker)
         self.assertLess(page.index("I love Diet Coke."), page.index(POSTS_START))
 
+    def test_the_likes_page_has_one_of_each_nav_region_outside_main(self):
+        page = (ROOT / "likes" / "index.html").read_text(encoding="utf-8")
+        for marker in (NAV_CSS_START, NAV_CSS_END, NAV_START, NAV_END):
+            self.assertEqual(page.count(marker), 1, marker)
+        self.assertLess(page.index(NAV_END), page.index("<main>"))
+
     def test_homepage_nav_regions_sit_outside_main(self):
         """The nav is a landmark of its own: the build fills its regions above <main>, never inside it."""
         page = (ROOT / "index.html").read_text(encoding="utf-8")

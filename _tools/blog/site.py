@@ -258,13 +258,14 @@ def build(root: Path, drafts: bool = False) -> Outputs:
     for post in posts:
         bodies[post.slug] = _sized(post.rendered.html, post, root, unsized.setdefault(post.slug, set()))
     default_size = image_size(root / config.DEFAULT_IMAGE.lstrip("/"))
+    has_likes = (root / pages.LIKES_PAGE).is_file()
     if posts:
-        files[f"{config.OUTPUT_DIR}/index.html"] = pages.archive_page(posts, default_size).encode()
+        files[f"{config.OUTPUT_DIR}/index.html"] = pages.archive_page(posts, default_size, has_likes).encode()
         files[f"{config.OUTPUT_DIR}/feed.xml"] = pages.feed([p for p in posts if not p.draft], bodies).encode()
     for post in posts:
         share = _local_file(post, root, post.image) if post.image else root / config.DEFAULT_IMAGE.lstrip("/")
         files[f"{config.OUTPUT_DIR}/{post.slug}/index.html"] = pages.post_page(
-            post, bodies[post.slug], image_size(share) if share else None).encode()
+            post, bodies[post.slug], image_size(share) if share else None, has_likes).encode()
 
     for group in case_clashes(files):
         problems.append(" and ".join(sources.get(path, path) for path in group) +
@@ -377,23 +378,33 @@ def build(root: Path, drafts: bool = False) -> Outputs:
         raise BuildError(problems)
 
     public = [p for p in posts if not p.draft]
+    homepage = _hand_written(root, "index.html")
     try:
-        homepage = (root / "index.html").read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        read_source(root / "index.html", "index.html")  # raises BuildError naming the line
-        raise
-    except OSError as error:
-        raise BuildError([f"index.html: cannot be read ({error.strerror})"])
-    try:
-        files["index.html"] = pages.inject_posts(pages.inject_nav(homepage, has_posts=bool(posts)), posts).encode()
+        files["index.html"] = pages.inject_posts(
+            pages.inject_nav(homepage, has_posts=bool(posts), has_likes=has_likes), posts).encode()
+        if has_likes:
+            files[pages.LIKES_PAGE] = pages.inject_nav(
+                _hand_written(root, pages.LIKES_PAGE), has_posts=bool(posts), has_likes=True, current=pages.LIKES,
+                file=pages.LIKES_PAGE).encode()
     except ValueError as error:
         raise BuildError([str(error)])
-    files["404.html"] = pages.not_found_page(has_posts=bool(posts)).encode()
-    files["sitemap.xml"] = pages.sitemap(public).encode()
+    files["404.html"] = pages.not_found_page(has_posts=bool(posts), has_likes=has_likes).encode()
+    files["sitemap.xml"] = pages.sitemap(public, has_likes).encode()
     files["robots.txt"] = pages.robots().encode()
 
     teasers = {f"{post.slug}-substack.html": pages.teaser(post).encode() for post in posts}
     return Outputs(files=files, teasers=teasers, posts=posts)
+
+
+def _hand_written(root: Path, name: str) -> str:
+    """A page written by hand (the homepage, the things-I-like page), read as the build fills its regions."""
+    try:
+        return (root / name).read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        read_source(root / name, name)  # raises BuildError naming the line
+        raise
+    except OSError as error:
+        raise BuildError([f"{name}: cannot be read ({error.strerror})"])
 
 
 def case_clashes(paths: Iterable[str]) -> List[List[str]]:

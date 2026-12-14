@@ -54,6 +54,25 @@ HOME = """<!doctype html>
 """
 
 
+LIKES = """<!doctype html>
+<html lang="en">
+<head>
+<title>Things I like · Vineet Maliakal</title>
+<!-- nav-css --><!-- /nav-css -->
+</head>
+<body>
+<div id="page">
+<header>
+<p class="site"><a href="/">Vineet Maliakal</a></p>
+<!-- nav --><!-- /nav -->
+<hr>
+</header>
+<main><h1>Things I like</h1></main>
+</div>
+</body>
+</html>
+"""
+
 def post(title="A post", date="2026-12-05", description="What the post is about.", extra="", body="Body text."):
     return f"---\ntitle: {title}\ndate: {date}\ndescription: {description}\n{extra}---\n\n{body}\n"
 
@@ -289,6 +308,60 @@ class WithPosts(Site):
     def test_build_is_deterministic(self):
         self.assertEqual(build(self.root).files, self.files)
 
+
+class Likes(Site):
+    """The things-I-like page, likes/index.html, is written by hand as the homepage is: the build fills its nav, and
+    once it is there every page's nav and the sitemap name it."""
+
+    LINK = '<a href="/likes/">things I like</a>'
+
+    def add_likes(self, page=LIKES):
+        (self.root / "likes").mkdir()
+        (self.root / "likes" / "index.html").write_text(page, encoding="utf-8")
+
+    def test_every_page_links_to_it_last(self):
+        self.add_likes()
+        self.three_posts()
+        files = build(self.root).files
+        for path in ("index.html", "blog/index.html", "blog/newer/index.html", "404.html"):
+            page = files[path].decode()
+            self.assertIn(self.LINK, page, path)
+            nav = page[page.index('<nav id="nav"'):page.index("</nav>")]
+            self.assertLess(nav.index(">home<"), nav.index(">blog<"), path)
+            self.assertLess(nav.index(">blog<"), nav.index(">things I like<"), path)
+        likes = files["likes/index.html"].decode()
+        self.assertIn('<strong aria-current="page">things I like</strong>', likes)
+        self.assertIn('<a href="/">home</a>', likes)
+        self.assertIn('<a href="/blog/">blog</a>', likes)
+        self.assertIn("#nav{", likes)
+
+    def test_without_posts_the_nav_is_home_and_it(self):
+        self.add_likes()
+        files = build(self.root).files
+        home = files["index.html"].decode()
+        self.assertIn('<strong aria-current="page">home</strong>', home)
+        self.assertIn(self.LINK, home)
+        self.assertNotIn("/blog/", home)
+        self.assertIn(self.LINK, files["404.html"].decode())
+        self.assertNotIn("/blog/", files["likes/index.html"].decode())
+
+    def test_it_is_in_the_sitemap_after_the_homepage(self):
+        self.add_likes()
+        self.three_posts()
+        sitemap = parse_xml(build(self.root).files["sitemap.xml"])
+        locs = [e.text for e in sitemap.iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+        self.assertEqual(locs[:2], ["https://vineetneo.com/", "https://vineetneo.com/likes/"])
+
+    def test_without_its_markers_it_is_an_error_named_for_it(self):
+        self.add_likes(LIKES.replace("<!-- nav --><!-- /nav -->", ""))
+        self.assertIn("likes/index.html needs exactly one <!-- nav -->", self.problems())
+
+    def test_the_cli_writes_its_nav_and_then_has_nothing_to_do(self):
+        self.add_likes()
+        self.assertEqual(self.run_cli()[0], 0)
+        written = (self.root / "likes" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<strong aria-current="page">things I like</strong>', written)
+        self.assertIn("Up to date", self.run_cli("--check")[1])
 
 class Drafts(Site):
     def test_drafts_are_built_on_request_and_kept_out_of_search(self):

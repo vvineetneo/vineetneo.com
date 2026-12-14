@@ -32,7 +32,8 @@ NAV_START, NAV_END = "<!-- nav -->", "<!-- /nav -->"
 POSTS_START, POSTS_END = "<!-- posts -->", "<!-- /posts -->"
 HOME_POSTS = 3  # the homepage lists the newest few; the blog lists them all
 
-HOME, BLOG = "home", "blog"
+HOME, BLOG, LIKES = "home", "blog", "things I like"
+LIKES_PAGE = "likes/index.html"  # written by hand, as the homepage is; the build fills its nav
 POST = "post"  # a post's page: blog stays a link, marked as the section the page is in
 
 # The favicons, drawn by _tools/make_icons.py. The homepage's head carries the same three lines by hand.
@@ -134,11 +135,17 @@ def image_url(post: Post) -> str:
 
 # ----- nav -----
 
-def nav(current: Optional[str]) -> str:
-    """The site nav. `current` is HOME or BLOG (that item is plain text, the current page), POST (blog stays a
-    link, marked current: the post is in it) or None (the 404 page: nothing is current)."""
+def nav(current: Optional[str], has_posts: bool = True, has_likes: bool = False) -> str:
+    """The site nav: home, the blog once there are posts, and the things-I-like page once it is there. `current` is
+    HOME, BLOG or LIKES (that item is plain text, the current page), POST (blog stays a link, marked current: the
+    post is in it) or None (the 404 page: nothing is current)."""
+    entries = [(HOME, "/")]
+    if has_posts:
+        entries.append((BLOG, f"/{config.OUTPUT_DIR}/"))
+    if has_likes:
+        entries.append((LIKES, "/" + LIKES_PAGE[:-len("index.html")]))
     items = []
-    for key, href in ((HOME, "/"), (BLOG, f"/{config.OUTPUT_DIR}/")):
+    for key, href in entries:
         if key == current:
             items.append(f'<strong aria-current="page">{key}</strong>')
         elif current == POST and key == BLOG:
@@ -148,20 +155,23 @@ def nav(current: Optional[str]) -> str:
     return '<nav id="nav" aria-label="Site">' + '<span class="sep" aria-hidden="true"> · </span>'.join(items) + "</nav>"
 
 
-def _replace_region(page: str, start: str, end: str, content: str, name: str) -> str:
+def _replace_region(page: str, start: str, end: str, content: str, name: str, file: str = "index.html") -> str:
     if page.count(start) != 1 or page.count(end) != 1 or page.index(start) > page.index(end):
-        raise ValueError(f"index.html needs exactly one {start} … {end} region (the {name})")
+        raise ValueError(f"{file} needs exactly one {start} … {end} region (the {name})")
     before, rest = page.split(start, 1)
     _, after = rest.split(end, 1)
     return before + start + content + end + after
 
 
-def inject_nav(homepage: str, has_posts: bool) -> str:
-    """The homepage with its two nav regions filled (posts exist) or emptied (none)."""
-    css = "\n<style>\n" + _css("nav.css") + "</style>\n" if has_posts else ""
-    bar = "\n" + nav(HOME) + "\n" if has_posts else ""
-    homepage = _replace_region(homepage, NAV_CSS_START, NAV_CSS_END, css, "nav's stylesheet")
-    return _replace_region(homepage, NAV_START, NAV_END, bar, "nav")
+def inject_nav(page: str, has_posts: bool, has_likes: bool = False, current: str = HOME,
+               file: str = "index.html") -> str:
+    """A page written by hand (the homepage, or the things-I-like page) with its two nav regions filled, or emptied
+    when the site is the homepage alone."""
+    shown = has_posts or has_likes
+    css = "\n<style>\n" + _css("nav.css") + "</style>\n" if shown else ""
+    bar = "\n" + nav(current, has_posts, has_likes) + "\n" if shown else ""
+    page = _replace_region(page, NAV_CSS_START, NAV_CSS_END, css, "nav's stylesheet", file)
+    return _replace_region(page, NAV_START, NAV_END, bar, "nav", file)
 
 
 def inject_posts(homepage: str, posts: Sequence[Post]) -> str:
@@ -184,7 +194,7 @@ def _image_size(size: Optional[Tuple[int, int]]) -> str:
             f'<meta property="og:image:height" content="{size[1]}">\n')
 
 
-def post_page(post: Post, body: str, share_size: Optional[Tuple[int, int]]) -> str:
+def post_page(post: Post, body: str, share_size: Optional[Tuple[int, int]], has_likes: bool = False) -> str:
     image = image_url(post)
     data = {
         "@context": "https://schema.org",
@@ -220,7 +230,7 @@ def post_page(post: Post, body: str, share_size: Optional[Tuple[int, int]]) -> s
         modified=iso_datetime(post.updated),
         json_ld=json_ld(data),
         css=_css("page.css", "nav.css"),
-        nav=nav(POST),
+        nav=nav(POST, has_likes=has_likes),
         date_iso=post.date.isoformat(),
         date_text=format_date(post.date),
         updated_text=updated,
@@ -246,7 +256,8 @@ def feed_url() -> str:
     return config.SITE + feed_path()
 
 
-def archive_page(posts: Sequence[Post], share_size: Optional[Tuple[int, int]] = None) -> str:
+def archive_page(posts: Sequence[Post], share_size: Optional[Tuple[int, int]] = None,
+                 has_likes: bool = False) -> str:
     years: Dict[int, List[Post]] = {}
     for post in posts:
         years.setdefault(post.date.year, []).append(post)
@@ -280,21 +291,21 @@ def archive_page(posts: Sequence[Post], share_size: Optional[Tuple[int, int]] = 
         image_alt=attr(config.DEFAULT_IMAGE_ALT),
         json_ld=json_ld(data),
         css=_css("page.css", "nav.css"),
-        nav=nav(BLOG),
+        nav=nav(BLOG, has_likes=has_likes),
         years="\n".join(parts),
         substack=attr(config.SUBSTACK),
     )
 
 
-def not_found_page(has_posts: bool) -> str:
+def not_found_page(has_posts: bool, has_likes: bool = False) -> str:
     """404.html, which GitHub Pages serves at any depth for an address with nothing behind it: every link and
     file in it is an absolute path. The nav shows on it as on the blog's pages, once there are posts."""
     return _template("404.html").substitute(
         head_title=text("Not found" + config.TITLE_SUFFIX),
         icons=ICON_LINKS,
-        css=_css("page.css", "nav.css") if has_posts else _css("page.css"),
+        css=_css("page.css", "nav.css") if has_posts or has_likes else _css("page.css"),
         author=text(config.AUTHOR),
-        nav=nav(None) + "\n" if has_posts else "",
+        nav=nav(None, has_posts, has_likes) + "\n" if has_posts or has_likes else "",
     )
 
 
@@ -333,8 +344,10 @@ def feed(posts: Sequence[Post], bodies: Dict[str, str]) -> str:
             "</channel>\n</rss>\n")
 
 
-def sitemap(posts: Sequence[Post]) -> str:
+def sitemap(posts: Sequence[Post], has_likes: bool = False) -> str:
     entries = [f"<url><loc>{config.SITE}/</loc></url>"]
+    if has_likes:
+        entries.append(f"<url><loc>{config.SITE}/{LIKES_PAGE[:-len('index.html')]}</loc></url>")
     public = [p for p in posts if not p.draft]
     if public:
         newest = max(p.updated for p in public)
