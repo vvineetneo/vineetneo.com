@@ -349,6 +349,15 @@ class HimNotHisCV(unittest.TestCase):
         self.assertTrue((ROOT / "likes" / "index.html").is_file())
 
 
+class OutsideLinks(unittest.TestCase):
+    def test_the_2025_website_links_to_its_permanent_address(self):
+        """amosaerospace.com/old went with the AMOS site's v5.6.0; the previous site has stood since 2026-12-15 on an
+        address of its own, made for this page ("i want the link to be perma because i want it on my personal
+        website")."""
+        self.assertNotIn("amosaerospace.com/old", source())
+        self.assertEqual(source().count('href="https://amos-aerospace-v1.web.app"'), 2)
+
+
 class TheEnd(unittest.TestCase):
     """His word, 2026-12-15, of the end of the page on a phone ("the footer is a bit messy"): "the three tweets can have
     the x link … writing can have the subtack link the rest canbe footer"."""

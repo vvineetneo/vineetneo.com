@@ -33,3 +33,6 @@ writing listed on it, and a page of things he likes. Decisions, in the order he 
 - **His work address is vineet@amosaerospace.com** ("erstwhile email is @automicrouas.com but now it is
   @amosaerospace.com"; "go for it"). The page gives the new one alone; the old one keeps working behind it, read in
   the same place, so nobody who has it is cut off. No phone number on the site: WhatsApp is enough ("whatsapp is fine").
+- **Two dead links, found in a check of the live site:** "our website, 2025" goes to the previous AMOS site's
+  permanent address, amos-aerospace-v1.web.app (amosaerospace.com/old went with the AMOS site's v5.6.0); psyphi.art's
+  store reads "This store is currently unavailable", so the name stays on Things I like, unlinked.

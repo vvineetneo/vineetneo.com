@@ -52,6 +52,11 @@ class Likes(unittest.TestCase):
         data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', self.source, re.S).group(1))
         self.assertEqual((data["@type"], data["url"]), ("WebPage", URL))
 
+    def test_it_links_to_no_shop_that_has_closed(self):
+        """psyphi.art's store showed "This store is currently unavailable" on 2026-12-15: the name stays, unlinked."""
+        self.assertNotIn('href="https://psyphi.art"', self.source)
+        self.assertIn("psyphi.art", self.source)
+
     def test_pictures(self):
         """Each photo has its WebP copy, lighter and the same size, keeps its file's shape, says what it shows and
         waits to be scrolled to."""
