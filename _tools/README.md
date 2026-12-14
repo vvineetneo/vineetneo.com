@@ -72,7 +72,8 @@ Don't add a `.nojekyll` file or a `_config.yml`: both change what GitHub publish
    in an HTML tag (`alt="…`) or a comment (`<!--`) that never closes.
 
 4. Commit and push: `_blog/`, `blog/`, `index.html`, `404.html`, `sitemap.xml`, `robots.txt`, and any new picture
-   in `img/`. (The first post changes `404.html` and `index.html` too: both get the nav.)
+   in `img/`. (The first post changes `404.html` and `index.html` too: both get the nav. Every post changes `index.html`,
+   which lists the newest three under "Writing:".)
    The build only accepts links to files git will commit, so nothing in the git-ignored `archive/` folder. A post,
    or a file in its folder, that git ignores stops the build, a draft's aside (`git check-ignore -v <file>` names the
    rule): git would not commit it, so a build from a fresh clone would drop it from the site.

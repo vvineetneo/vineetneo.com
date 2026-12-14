@@ -29,6 +29,8 @@ URL_SAFE = "/:?#[]@!$&'()*+,;=%~"
 
 NAV_CSS_START, NAV_CSS_END = "<!-- nav-css -->", "<!-- /nav-css -->"
 NAV_START, NAV_END = "<!-- nav -->", "<!-- /nav -->"
+POSTS_START, POSTS_END = "<!-- posts -->", "<!-- /posts -->"
+HOME_POSTS = 3  # the homepage lists the newest few; the blog lists them all
 
 HOME, BLOG = "home", "blog"
 POST = "post"  # a post's page: blog stays a link, marked as the section the page is in
@@ -160,6 +162,17 @@ def inject_nav(homepage: str, has_posts: bool) -> str:
     bar = "\n" + nav(HOME) + "\n" if has_posts else ""
     homepage = _replace_region(homepage, NAV_CSS_START, NAV_CSS_END, css, "nav's stylesheet")
     return _replace_region(homepage, NAV_START, NAV_END, bar, "nav")
+
+
+def inject_posts(homepage: str, posts: Sequence[Post]) -> str:
+    """The homepage with its posts region filled with its newest writing, as the blog lists it (newest first,
+    HOME_POSTS at most), or emptied when there is none."""
+    rows = "\n".join(
+        f'<li><a href="{attr(p.path)}">{text(p.title)}</a> '
+        f'<span class="when">{format_date(p.date)}{" (draft)" if p.draft else ""}</span></li>'
+        for p in posts[:HOME_POSTS])
+    block = f'\n<p>Writing:</p>\n<ul class="writing">\n{rows}\n</ul>\n' if posts else ""
+    return _replace_region(homepage, POSTS_START, POSTS_END, block, "newest posts")
 
 
 # ----- pages -----

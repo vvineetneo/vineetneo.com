@@ -385,7 +385,7 @@ def build(root: Path, drafts: bool = False) -> Outputs:
     except OSError as error:
         raise BuildError([f"index.html: cannot be read ({error.strerror})"])
     try:
-        files["index.html"] = pages.inject_nav(homepage, has_posts=bool(posts)).encode()
+        files["index.html"] = pages.inject_posts(pages.inject_nav(homepage, has_posts=bool(posts)), posts).encode()
     except ValueError as error:
         raise BuildError([str(error)])
     files["404.html"] = pages.not_found_page(has_posts=bool(posts)).encode()

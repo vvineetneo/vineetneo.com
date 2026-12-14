@@ -16,7 +16,7 @@ import make_share_image  # noqa: E402
 from blog import config  # noqa: E402
 from blog.cli import main  # noqa: E402
 from blog.images import image_size  # noqa: E402
-from blog.pages import ICON_LINKS, NAV_CSS_END, NAV_CSS_START, NAV_END, NAV_START  # noqa: E402
+from blog.pages import ICON_LINKS, NAV_CSS_END, NAV_CSS_START, NAV_END, NAV_START, POSTS_END, POSTS_START  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -36,6 +36,15 @@ class Repository(unittest.TestCase):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         for marker in (NAV_CSS_START, NAV_CSS_END, NAV_START, NAV_END):
             self.assertEqual(page.count(marker), 1, marker)
+
+    def test_homepage_lists_its_posts_inside_main(self):
+        """The newest posts are the page's own content: one region, inside <main>, under his own lines."""
+        page = (ROOT / "index.html").read_text(encoding="utf-8")
+        for marker in (POSTS_START, POSTS_END):
+            self.assertEqual(page.count(marker), 1, marker)
+            self.assertLess(page.index("<main>"), page.index(marker), marker)
+            self.assertLess(page.index(marker), page.index("</main>"), marker)
+        self.assertLess(page.index("I love Diet Coke."), page.index(POSTS_START))
 
     def test_homepage_nav_regions_sit_outside_main(self):
         """The nav is a landmark of its own: the build fills its regions above <main>, never inside it."""

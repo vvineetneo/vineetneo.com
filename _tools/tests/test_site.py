@@ -47,6 +47,7 @@ HOME = """<!doctype html>
 <!-- nav --><!-- /nav -->
 <hr>
 <p>Hello.</p>
+<!-- posts --><!-- /posts -->
 </div>
 </body>
 </html>
@@ -135,6 +136,10 @@ class NoPosts(Site):
         (self.root / "index.html").write_text(HOME.replace("<!-- nav --><!-- /nav -->", ""), encoding="utf-8")
         self.assertIn("<!-- nav -->", self.problems())
 
+    def test_homepage_without_the_posts_markers_is_an_error(self):
+        (self.root / "index.html").write_text(HOME.replace("<!-- posts --><!-- /posts -->", ""), encoding="utf-8")
+        self.assertIn("<!-- posts -->", self.problems())
+
 
     def test_404_page(self):
         page = build(self.root).files["404.html"].decode()
@@ -170,6 +175,27 @@ class WithPosts(Site):
         self.assertEqual(set(self.files), BUILT_ALWAYS | {
             "blog/index.html", "blog/feed.xml",
             "blog/older/index.html", "blog/newer/index.html", "blog/newer/kid-flying.png"})
+
+    def homepage_posts(self, files=None):
+        home = (files or self.files)["index.html"].decode()
+        return home.split("<!-- posts -->", 1)[1].split("<!-- /posts -->", 1)[0]
+
+    def test_homepage_lists_the_newest_posts(self):
+        """Under the homepage's own lines, its writing as the blog lists it: newest first, the title linked, then the
+        day; a draft stays off it."""
+        region = self.homepage_posts()
+        self.assertIn("<p>Writing:</p>", region)
+        self.assertEqual(re.findall(r'<li><a href="([^"]+)">', region), ["/blog/newer/", "/blog/older/"])
+        self.assertIn('<li><a href="/blog/newer/">A newer post &amp; more</a> <span class="when">5 December 2026</span>'
+                      '</li>', region)
+
+    def test_homepage_lists_three_posts_at_most(self):
+        """The blog lists them all; the homepage, the newest three."""
+        for day in ("2026-01-01", "2026-02-01", "2026-03-01"):
+            self.write(f"p-{day}", post(f"Post {day}", day))
+        region = self.homepage_posts(build(self.root).files)
+        self.assertEqual(re.findall(r'<li><a href="([^"]+)">', region),
+                         ["/blog/newer/", "/blog/p-2026-03-01/", "/blog/p-2026-02-01/"])
 
     def test_archive_groups_by_year_newest_first(self):
         archive = self.page("blog/index.html")
@@ -1765,7 +1791,7 @@ class Messages(Site):
         self.assertIn("Built 1 post: 1 file written, 0 removed.", self.run_cli()[1])
         self.assertIn("Up to date (1 post).", self.run_cli("--check")[1])
         self.write("b", post())
-        self.assertIn("Built 2 posts: 4 files written, 0 removed.", self.run_cli()[1])
+        self.assertIn("Built 2 posts: 5 files written, 0 removed.", self.run_cli()[1])  # the homepage lists it
 
 
 

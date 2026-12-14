@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from blog.images import image_size  # noqa: E402
-from blog.pages import NAV_END, NAV_START, inject_nav  # noqa: E402
+from blog.pages import NAV_END, NAV_START, inject_nav, inject_posts  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -248,7 +248,7 @@ class Landmarks(unittest.TestCase):
     def test_the_name_nav_and_rule_are_the_header(self):
         """The name, the build's nav region and the pink rule sit in one <header> above <main>, the rule closing it, as
         on the blog's pages (test_site): on the page as it is, and with the nav the build adds once there are posts."""
-        for state, page in (("no posts", inject_nav(source(), has_posts=False)), ("with posts", inject_nav(source(), has_posts=True))):
+        for state, page in (("no posts", inject_posts(inject_nav(source(), has_posts=False), [])), ("with posts", inject_nav(source(), has_posts=True))):
             with self.subTest(state):
                 body = page[page.index("<body>"):]
                 self.assertEqual((body.count("<header>"), body.count("</header>")), (1, 1))
@@ -300,7 +300,7 @@ class Landmarks(unittest.TestCase):
                 if self.body and data.strip() and not self.held():
                     self.found.append(data.strip())
 
-        for state, page in (("no posts", inject_nav(source(), has_posts=False)), ("with posts", inject_nav(source(), has_posts=True))):
+        for state, page in (("no posts", inject_posts(inject_nav(source(), has_posts=False), [])), ("with posts", inject_nav(source(), has_posts=True))):
             parser = Outside()
             parser.feed(page)
             self.assertEqual(parser.found, [], f"outside every landmark ({state})")
@@ -345,6 +345,13 @@ class Focus(unittest.TestCase):
             self.assertEqual(rule(f"a.{c}:focus-visible"),
                              {"background": "none", "outline": "2pxsolid#111", "outline-offset": "2px"})
         self.assertTrue(all(link for link in homepage().picture_links), "a picture link with no class")
+
+
+class WhatHeBelieves(unittest.TestCase):
+    def test_the_page_opens_on_what_he_believes(self):
+        """Under the pink rule, before anything about his work: one line he believes, in his own words."""
+        main = source().split("<main>", 1)[1]
+        self.assertEqual(re.search(r"<p>(.*?)</p>", main, re.S).group(1), "<i>Half-baked is better than a recipe.</i>")
 
 
 if __name__ == "__main__":
